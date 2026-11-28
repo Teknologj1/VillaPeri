@@ -15,12 +15,16 @@ import {
 } from "@/modules/anfitriao/schema";
 import { auditoria } from "@/modules/auditoria/schema";
 import { noiteOcupada } from "@/modules/calendario/schema";
+import { VERSAO_DOS_TERMOS } from "@/modules/conteudo";
+import { hashDosTermos } from "@/modules/conteudo/termos-hash";
 import { notificacao } from "@/modules/notificacoes/schema";
 import { politicaCancelamento, regraTarifa } from "@/modules/tarifas/schema";
 
 import {
   conferirFnrh,
   enviarLinkDaFnrh,
+  TermosJaAceitosError,
+  aceitarTermos,
   fichaPorToken,
   preencherFnrh,
 } from "./fnrh";
@@ -147,13 +151,17 @@ afterAll(async () => {
 });
 
 /** Uma reserva confirmada — é a partir daí que a ficha faz sentido. */
-async function reservaConfirmada(nome = "Joana") {
+async function reservaConfirmada(
+  nome = "Joana",
+  entrada = "2027-05-10",
+  saida = "2027-05-13",
+) {
   const r = await withTenant(anfitriaoId, (tx) =>
     criarReserva(tx, anfitriaoId, {
       unidadeId,
       tipoId,
-      entrada: "2027-05-10",
-      saida: "2027-05-13",
+      entrada,
+      saida,
       adultos: 4,
       criancas: 1,
       hospede: { nome, telefone: "62988887777", email: "joana@teste.local" },
@@ -539,6 +547,17 @@ describe("o que a página pública enxerga", () => {
     expect(JSON.stringify(ficha)).not.toContain("regraNome");
   });
 
+  it("não devolve aceite antes de haver aceite", async () => {
+    const r = await reservaConfirmada();
+    const { token } = await withTenant(anfitriaoId, (tx) =>
+      enviarLinkDaFnrh(tx, anfitriaoId, r.id, AUTOR),
+    );
+    const ficha = await withTenant(anfitriaoId, (tx) =>
+      fichaPorToken(tx, token),
+    );
+    expect(ficha?.termos).toBeNull();
+  });
+
   it("não devolve nada para token vencido", async () => {
     const r = await reservaConfirmada();
     const { token } = await withTenant(anfitriaoId, (tx) =>
@@ -617,5 +636,164 @@ describe("conferir", () => {
       .from(reserva)
       .where(eq(reserva.id, r.id));
     expect(depois!.fnrhStatus).toBe("preenchida");
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+describe("aceite do contrato de uso", () => {
+  const ONDE = { ip: "189.0.0.7", agente: "Mozilla/5.0 (teste)" };
+
+  async function comToken(entrada?: string, saida?: string) {
+    const r = await reservaConfirmada("Joana", entrada, saida);
+    const { token } = await withTenant(anfitriaoId, (tx) =>
+      enviarLinkDaFnrh(tx, anfitriaoId, r.id, AUTOR),
+    );
+    return { r, token };
+  }
+
+  it("grava versão, hash e instante", async () => {
+    const { r, token } = await comToken();
+
+    const aceite = await withTenant(anfitriaoId, (tx) =>
+      aceitarTermos(tx, anfitriaoId, token, ONDE, AUTOR),
+    );
+
+    expect(aceite.versao).toBe(VERSAO_DOS_TERMOS);
+    expect(aceite.hash).toBe(hashDosTermos());
+    expect(aceite.desatualizado).toBe(false);
+
+    const [linha] = await dbOwner
+      .select()
+      .from(reserva)
+      .where(eq(reserva.id, r.id));
+    expect(linha?.termosVersao).toBe(VERSAO_DOS_TERMOS);
+    expect(linha?.termosHash).toBe(hashDosTermos());
+    expect(linha?.termosAceitoEm).toBeInstanceOf(Date);
+    expect(linha?.termosIp).toBe(ONDE.ip);
+    expect(linha?.termosAgente).toBe(ONDE.agente);
+  });
+
+  it("NÃO sobrescreve o aceite que já existe", async () => {
+    const { r, token } = await comToken();
+    const primeiro = await withTenant(anfitriaoId, (tx) =>
+      aceitarTermos(tx, anfitriaoId, token, ONDE, AUTOR),
+    );
+
+    // Dois cliques, ou o link aberto em dois aparelhos. O PRIMEIRO aceite é a
+    // evidência: um segundo `update` apagaria justamente o que a coluna
+    // existe para guardar.
+    await expect(
+      withTenant(anfitriaoId, (tx) =>
+        aceitarTermos(
+          tx,
+          anfitriaoId,
+          token,
+          { ip: "10.0.0.1", agente: "outro" },
+          AUTOR,
+        ),
+      ),
+    ).rejects.toThrow(TermosJaAceitosError);
+
+    const [linha] = await dbOwner
+      .select()
+      .from(reserva)
+      .where(eq(reserva.id, r.id));
+    expect(linha?.termosAceitoEm?.getTime()).toBe(primeiro.aceitoEm.getTime());
+    expect(linha?.termosIp).toBe(ONDE.ip);
+  });
+
+  it("o IP vai para a auditoria, e não para a resposta ao hóspede", async () => {
+    const { r, token } = await comToken();
+    const aceite = await withTenant(anfitriaoId, (tx) =>
+      aceitarTermos(tx, anfitriaoId, token, ONDE, AUTOR),
+    );
+
+    // Na resposta não entra.
+    expect(JSON.stringify(aceite)).not.toContain(ONDE.ip);
+    const ficha = await withTenant(anfitriaoId, (tx) =>
+      fichaPorToken(tx, token),
+    );
+    expect(JSON.stringify(ficha)).not.toContain(ONDE.ip);
+    expect(JSON.stringify(ficha)).not.toContain(ONDE.agente);
+
+    // Na auditoria, sim: é o registro de quem fez o quê.
+    const [registro] = await dbOwner
+      .select()
+      .from(auditoria)
+      .where(
+        and(eq(auditoria.entidadeId, r.id), eq(auditoria.acao, "aceitou-termos")),
+      );
+    expect(JSON.stringify(registro?.valorDepois)).toContain(ONDE.ip);
+  });
+
+  it("texto mudado desde o aceite marca o aceite como desatualizado", async () => {
+    const { r, token } = await comToken();
+    await withTenant(anfitriaoId, (tx) =>
+      aceitarTermos(tx, anfitriaoId, token, ONDE, AUTOR),
+    );
+
+    // Simula o texto das cláusulas tendo mudado: o hash gravado deixa de
+    // corresponder ao que está no ar.
+    await dbOwner
+      .update(reserva)
+      .set({ termosHash: "0".repeat(64) })
+      .where(eq(reserva.id, r.id));
+
+    const ficha = await withTenant(anfitriaoId, (tx) =>
+      fichaPorToken(tx, token),
+    );
+    expect(ficha?.termos?.desatualizado).toBe(true);
+
+    // E aí um aceite novo é aceito, em vez de recusado como repetição.
+    const novo = await withTenant(anfitriaoId, (tx) =>
+      aceitarTermos(tx, anfitriaoId, token, ONDE, AUTOR),
+    );
+    expect(novo.hash).toBe(hashDosTermos());
+
+    // A auditoria guarda os dois, com o antigo no `valorAntes`.
+    const registros = await dbOwner
+      .select()
+      .from(auditoria)
+      .where(
+        and(
+          eq(auditoria.entidadeId, r.id),
+          eq(auditoria.acao, "reaceitou-termos"),
+        ),
+      );
+    expect(registros).toHaveLength(1);
+    expect(JSON.stringify(registros[0]?.valorAntes)).toContain("0".repeat(64));
+  });
+
+  it("recusa token vencido e reserva cancelada", async () => {
+    const { r, token } = await comToken();
+    await dbOwner
+      .update(reserva)
+      .set({ fnrhExpiraEm: new Date(Date.now() - 1000) })
+      .where(eq(reserva.id, r.id));
+
+    await expect(
+      withTenant(anfitriaoId, (tx) =>
+        aceitarTermos(tx, anfitriaoId, token, ONDE, AUTOR),
+      ),
+    ).rejects.toThrow(/inválido ou vencido/i);
+
+    // O aceite revalida o token NA HORA DE GRAVAR, e não só quando a página
+    // foi exibida: entre abrir a tela e clicar, a reserva pode ter sido
+    // cancelada e o prazo pode ter vencido.
+    // Noites diferentes: a chave única (unidade, noite) é o que impede
+    // overbooking, e ela não abre exceção para teste.
+    const { r: r2, token: t2 } = await comToken("2027-06-10", "2027-06-13");
+    await withTenant(anfitriaoId, (tx) =>
+      mudarStatus(tx, anfitriaoId, r2.id, "cancelada", {
+        autor: AUTOR,
+        motivo: "teste",
+      }),
+    );
+    await expect(
+      withTenant(anfitriaoId, (tx) =>
+        aceitarTermos(tx, anfitriaoId, t2, ONDE, AUTOR),
+      ),
+    ).rejects.toThrow(/inválido ou vencido/i);
   });
 });
