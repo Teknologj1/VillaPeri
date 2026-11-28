@@ -6,8 +6,10 @@ import { connection } from "next/server";
 
 import { withTenant } from "@/db/tenant";
 import { anfitriaoPorTokenFnrh } from "@/lib/anfitriao-publico";
+import { TERMOS_DE_USO, VERSAO_DOS_TERMOS } from "@/modules/conteudo";
 import { fichaPorToken } from "@/modules/reservas";
 
+import { Contrato } from "./Contrato";
 import { Estadia } from "./Estadia";
 import { Formulario } from "./Formulario";
 
@@ -94,6 +96,13 @@ async function Conteudo({
         codigo={ficha.codigo}
         adultos={ficha.adultos}
         criancas={ficha.criancas}
+      />
+
+      <Contrato
+        token={token}
+        clausulas={TERMOS_DE_USO}
+        versao={VERSAO_DOS_TERMOS}
+        aceite={ficha.termos}
       />
 
       <section className="mt-12">

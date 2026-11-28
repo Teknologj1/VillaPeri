@@ -57,8 +57,12 @@ export {
 } from "./service";
 
 export {
+  type AceiteDosTermos,
+  type Circunstancia,
   type DadosDaFnrh,
   type EstadiaDoHospede,
+  TermosJaAceitosError,
+  aceitarTermos,
   type FichaParaPreencher,
   type StatusFnrh,
   conferirFnrh,

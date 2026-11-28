@@ -6,6 +6,7 @@ import type { Tx } from "@/db/tenant";
 import { type Noite } from "@/lib/data";
 import { apenasDigitos } from "@/lib/telefone";
 import { buscarPropriedade, listarUnidades } from "@/modules/anfitriao";
+import { VERSAO_DOS_TERMOS, hashDosTermos } from "@/modules/conteudo";
 import { type Autor, auditar } from "@/modules/auditoria";
 import { enfileirar, linkDaFnrh } from "@/modules/notificacoes";
 import type { Orcamento } from "@/modules/tarifas";
@@ -153,6 +154,23 @@ export type FichaParaPreencher = {
   acompanhantes: { nome: string; documento: string | null; nascimento: string | null }[];
   /** A reserva como o hóspede a vê: o que ele contratou e quanto deve. */
   estadia: EstadiaDoHospede;
+  /** O aceite do contrato de uso do espaço, quando já houve. */
+  termos: AceiteDosTermos | null;
+};
+
+/**
+ * O aceite, como a página mostra.
+ *
+ * IP e navegador ficam FORA: são evidência de circunstância, para a casa usar
+ * no dia em que um aceite for contestado. Devolvê-los ao hóspede não serve a
+ * ninguém e espalha dado que só precisava existir num lugar.
+ */
+export type AceiteDosTermos = {
+  versao: string;
+  hash: string;
+  aceitoEm: Date;
+  /** O texto mudou desde o aceite: a casa precisa de um aceite novo. */
+  desatualizado: boolean;
 };
 
 /**
@@ -292,8 +310,23 @@ export async function fichaPorToken(
     saldoCentavos: Math.max(r.totalCentavos - pagoCentavos, 0),
   };
 
+  const termos: AceiteDosTermos | null =
+    r.termosAceitoEm && r.termosVersao && r.termosHash
+      ? {
+          versao: r.termosVersao,
+          hash: r.termosHash,
+          aceitoEm: r.termosAceitoEm,
+          // Compara pelo HASH, não pela versão: é o hash que prende o texto.
+          // Versão igual com hash diferente significa que alguém mexeu nas
+          // cláusulas sem trocar a versão, e aí o aceite vale para o texto
+          // antigo e não para o que está no ar.
+          desatualizado: r.termosHash !== hashDosTermos(),
+        }
+      : null;
+
   return {
     estadia,
+    termos,
     reservaId: r.id,
     codigo: r.codigo,
     entrada: r.entrada,
@@ -318,6 +351,98 @@ export async function fichaPorToken(
       nascimento: a.nascimento,
     })),
   };
+}
+
+/** O que a requisição sabe sobre de onde veio o aceite. */
+export type Circunstancia = { ip: string | null; agente: string | null };
+
+export class TermosJaAceitosError extends Error {
+  constructor(readonly aceiteEm: Date) {
+    super("Este contrato já foi aceito.");
+    this.name = "TermosJaAceitosError";
+  }
+}
+
+/**
+ * Grava o aceite do contrato de uso do espaço.
+ *
+ * **Não sobrescreve um aceite que já existe.** O primeiro é a evidência: se o
+ * hóspede clicar duas vezes, ou abrir o link em dois aparelhos, a data e a
+ * circunstância do primeiro clique são o que vale. Um segundo `update` apagaria
+ * justamente o que a coluna existe para guardar.
+ *
+ * A exceção é o texto ter mudado desde então: aí a casa precisa de aceite novo,
+ * e o antigo deixa de servir. Nesse caso o aceite é regravado, porque o
+ * anterior já não corresponde ao contrato em vigor — e a auditoria guarda os
+ * dois.
+ *
+ * O token é validado com as MESMAS condições de `fichaPorToken`: reserva
+ * confirmada ou hospedado, link no prazo. Quem não passa não aceita nada, e a
+ * mensagem é a mesma de link morto — dizer "este link venceu" a quem está
+ * adivinhando tokens confirma que algum existiu.
+ */
+export async function aceitarTermos(
+  tx: Tx,
+  anfitriaoId: string,
+  token: string,
+  onde: Circunstancia,
+  autor: Autor,
+): Promise<AceiteDosTermos> {
+  const [r] = await tx
+    .select()
+    .from(reserva)
+    .where(
+      and(
+        eq(reserva.fnrhToken, token),
+        gt(reserva.fnrhExpiraEm, new Date()),
+        inArray(reserva.status, ["confirmada", "hospedado"]),
+      ),
+    )
+    .limit(1);
+  if (!r) throw new Error("Link inválido ou vencido.");
+
+  const hash = hashDosTermos();
+
+  if (r.termosAceitoEm && r.termosHash === hash) {
+    // Já aceito, e o texto é o mesmo. Devolve o aceite original.
+    throw new TermosJaAceitosError(r.termosAceitoEm);
+  }
+
+  const agora = new Date();
+  await tx
+    .update(reserva)
+    .set({
+      termosVersao: VERSAO_DOS_TERMOS,
+      termosHash: hash,
+      termosAceitoEm: agora,
+      // Só o primeiro endereço da cadeia do proxy, e cortado: o resto é
+      // ruído, e um cabeçalho forjado não deve conseguir crescer a coluna.
+      termosIp: onde.ip?.slice(0, 64) ?? null,
+      termosAgente: onde.agente?.slice(0, 200) ?? null,
+      atualizadoEm: agora,
+    })
+    .where(and(eq(reserva.id, r.id), eq(reserva.anfitriaoId, anfitriaoId)));
+
+  await auditar(tx, {
+    anfitriaoId,
+    entidade: "reserva",
+    entidadeId: r.id,
+    acao: r.termosAceitoEm ? "reaceitou-termos" : "aceitou-termos",
+    valorAntes: r.termosAceitoEm
+      ? { versao: r.termosVersao, hash: r.termosHash, aceitoEm: r.termosAceitoEm }
+      : null,
+    // O IP entra na AUDITORIA, que é o registro de quem fez o quê, e não na
+    // resposta ao hóspede.
+    valorDepois: {
+      versao: VERSAO_DOS_TERMOS,
+      hash,
+      aceitoEm: agora,
+      ip: onde.ip,
+    },
+    autor,
+  });
+
+  return { versao: VERSAO_DOS_TERMOS, hash, aceitoEm: agora, desatualizado: false };
 }
 
 export type DadosDaFnrh = {

@@ -1,12 +1,18 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { withTenant } from "@/db/tenant";
 import { anfitriaoPorTokenFnrh } from "@/lib/anfitriao-publico";
 import { comoNoite } from "@/lib/data";
-import { preencherFnrh } from "@/modules/reservas";
+import {
+  TermosJaAceitosError,
+  aceitarTermos,
+  preencherFnrh,
+} from "@/modules/reservas";
 
 export type EstadoDaFnrh = { erro: string } | null;
 
@@ -116,4 +122,55 @@ export async function enviarFnrh(
   }
 
   redirect("/fnrh/pronto");
+}
+
+export type EstadoDoAceite = { erro: string } | { aceitoEm: string } | null;
+
+/**
+ * Registra o aceite do contrato de uso do espaço.
+ *
+ * O IP vem do cabeçalho que o proxy da hospedagem põe, e só o PRIMEIRO
+ * endereço da cadeia: `x-forwarded-for` é uma lista, e os seguintes foram
+ * acrescentados por intermediários. Um cliente pode forjar o cabeçalho
+ * inteiro, e por isso o IP é evidência de circunstância, não prova de
+ * identidade — o que identifica é o token, que só a casa emitiu.
+ */
+export async function aceitarContrato(
+  _estado: EstadoDoAceite,
+  dados: FormData,
+): Promise<EstadoDoAceite> {
+  const token = String(dados.get("token") ?? "");
+  if (!token) return { erro: "Link inválido." };
+
+  if (dados.get("concordo") !== "on") {
+    return { erro: "Marque a caixa de aceite para continuar." };
+  }
+
+  const anfitriaoId = await anfitriaoPorTokenFnrh(token);
+  if (!anfitriaoId) {
+    return { erro: "Este link não vale mais. Fale com a casa pelo WhatsApp." };
+  }
+
+  const cabecalhos = await headers();
+  const onde = {
+    ip: cabecalhos.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+    agente: cabecalhos.get("user-agent"),
+  };
+
+  try {
+    const aceite = await withTenant(anfitriaoId, (tx) =>
+      aceitarTermos(tx, anfitriaoId, token, onde, { tipo: "sistema" }),
+    );
+    revalidatePath(`/fnrh/${token}`);
+    return { aceitoEm: aceite.aceitoEm.toISOString() };
+  } catch (erro) {
+    if (erro instanceof TermosJaAceitosError) {
+      // Dois cliques, ou o link aberto em dois aparelhos. O primeiro aceite é
+      // o que vale, e a tela mostra o dele — não é erro para quem está lendo.
+      revalidatePath(`/fnrh/${token}`);
+      return { aceitoEm: erro.aceiteEm.toISOString() };
+    }
+    if (erro instanceof Error) return { erro: erro.message };
+    throw erro;
+  }
 }
