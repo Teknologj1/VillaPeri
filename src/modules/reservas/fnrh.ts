@@ -1,15 +1,16 @@
 import { randomBytes } from "node:crypto";
 
-import { and, eq, gt, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
 
 import type { Tx } from "@/db/tenant";
 import { type Noite } from "@/lib/data";
 import { apenasDigitos } from "@/lib/telefone";
-import { buscarPropriedade } from "@/modules/anfitriao";
+import { buscarPropriedade, listarUnidades } from "@/modules/anfitriao";
 import { type Autor, auditar } from "@/modules/auditoria";
 import { enfileirar, linkDaFnrh } from "@/modules/notificacoes";
+import type { Orcamento } from "@/modules/tarifas";
 
-import { acompanhante, hospede, reserva } from "./schema";
+import { acompanhante, hospede, pagamento, reserva } from "./schema";
 
 /**
  * A Ficha Nacional de Registro de Hóspedes.
@@ -150,14 +151,66 @@ export type FichaParaPreencher = {
     motivoViagem: string | null;
   };
   acompanhantes: { nome: string; documento: string | null; nascimento: string | null }[];
+  /** A reserva como o hóspede a vê: o que ele contratou e quanto deve. */
+  estadia: EstadiaDoHospede;
+};
+
+/**
+ * O que o hóspede vê da própria reserva.
+ *
+ * Tudo aqui é informação que ele JÁ TEM: foi cotado, aceitou e pagou o sinal.
+ * O que não entra é o que ele não precisa e o que não é dele — nome das regras
+ * internas de tarifa, ids, observação da recepção, dado de outra reserva.
+ *
+ * O `orcamento` é a cópia congelada do dia do fechamento, não um recálculo:
+ * mudar a tabela de preços depois não muda o que foi contratado, e a tela do
+ * hóspede tem de mostrar o contratado.
+ */
+export type EstadiaDoHospede = {
+  acomodacao: string;
+  checkin: string;
+  checkout: string;
+  noites: {
+    noite: Noite;
+    precoCentavos: number;
+    ehFimDeSemana: boolean;
+    feriado: string | null;
+  }[];
+  subtotalNoitesCentavos: number;
+  adicionalOcupacaoCentavos: number;
+  /** Descontos somados: estadia longa, cupom e manual viram um número só. */
+  descontoCentavos: number;
+  extras: { nome: string; valorCentavos: number }[];
+  totalCentavos: number;
+  sinalCentavos: number;
+  /** Já recebido. Reembolso entra negativo, então a soma é o que está pago. */
+  pagoCentavos: number;
+  /** O que falta. Nunca negativo: pagamento a mais não vira saldo devedor. */
+  saldoCentavos: number;
 };
 
 /**
  * O que a página pública mostra, e só isso.
  *
- * Não devolve preço, nem pagamento, nem nota interna. A pessoa do outro lado
- * tem um link e mais nada — e um link que vaza não pode virar acesso ao
- * financeiro da casa.
+ * Devolve a estadia e os valores DELA: período, acomodação, noite a noite,
+ * total, sinal, pago e saldo. Tudo isso o hóspede já tem — foi cotado,
+ * aceitou e pagou o sinal. A tela existe para ele não precisar procurar a
+ * conversa do WhatsApp para saber quanto falta pagar.
+ *
+ * O que NÃO sai: nota interna da recepção, nome das regras de tarifa, ids, e
+ * qualquer dado de outra reserva ou de outro hóspede.
+ *
+ * Esta regra já foi o contrário — "não devolve preço, porque um link que vaza
+ * não pode virar acesso ao financeiro da casa". A frase soava prudente e
+ * media a coisa errada: a página SEMPRE devolveu o CPF do titular, porque o
+ * formulário o pré-preenche para ele poder corrigir. Retinha o número
+ * inofensivo e entregava o sensível. O total de uma reserva não é o
+ * financeiro da casa; é o extrato de quem está lendo.
+ *
+ * O que de fato limita o estrago de um link vazado continua valendo, e é
+ * outra coisa: o token é de uma reserva só, vale 60 dias, deixa de valer se a
+ * reserva sai de `confirmada`/`hospedado`, e a recepção emite outro quando
+ * precisa.
  *
  * O token já foi validado pela função do banco que descobriu o anfitrião; a
  * condição é repetida aqui de propósito. A função devolve só um uuid, e quem
@@ -195,7 +248,52 @@ export async function fichaPorToken(
 
   const propriedade = await buscarPropriedade(tx);
 
+  // Pelo serviço do Anfitrião, não pela tabela dele: `unidade` é do vizinho.
+  // A casa tem uma unidade só, então a lista inteira custa nada.
+  const unid = (await listarUnidades(tx)).find((u) => u.id === r.unidadeId);
+
+  // Soma dos pagamentos desta reserva. Reembolso está gravado com valor
+  // NEGATIVO, de propósito, então a soma simples é o que de fato está pago.
+  const [recebido] = await tx
+    .select({ total: sql<number>`coalesce(sum(valor_centavos), 0)::int` })
+    .from(pagamento)
+    .where(eq(pagamento.reservaId, r.id));
+
+  const orcamento = r.orcamento as Orcamento;
+  const pagoCentavos = recebido?.total ?? 0;
+
+  const estadia: EstadiaDoHospede = {
+    acomodacao: unid?.nome ?? propriedade.nome,
+    // Sem os segundos: "14:00", não "14:00:00".
+    checkin: propriedade.checkinPadrao.slice(0, 5),
+    checkout: propriedade.checkoutPadrao.slice(0, 5),
+    noites: orcamento.noites.map((n) => ({
+      noite: n.noite,
+      precoCentavos: n.precoCentavos,
+      ehFimDeSemana: n.ehFimDeSemana,
+      feriado: n.feriado,
+      // `regraId` e `regraNome` ficam de fora: são nomenclatura interna da
+      // casa ("Especial Réveillon 2027/2028"), e o que explica o preço para
+      // quem está lendo é o feriado e o fim de semana.
+    })),
+    subtotalNoitesCentavos: orcamento.subtotalNoitesCentavos,
+    adicionalOcupacaoCentavos: orcamento.adicionalOcupacaoCentavos,
+    descontoCentavos:
+      orcamento.descontoEstadiaLongaCentavos +
+      orcamento.descontoCupomCentavos +
+      orcamento.descontoManualCentavos,
+    extras: orcamento.extras,
+    totalCentavos: r.totalCentavos,
+    sinalCentavos: r.sinalCentavos,
+    pagoCentavos,
+    // Nunca negativo: se por alguma razão entrou pagamento a mais, a tela do
+    // hóspede diz "nada a pagar", e não um saldo devedor da casa para ele —
+    // quem resolve devolução é a recepção, com a ficha na mão.
+    saldoCentavos: Math.max(r.totalCentavos - pagoCentavos, 0),
+  };
+
   return {
+    estadia,
     reservaId: r.id,
     codigo: r.codigo,
     entrada: r.entrada,

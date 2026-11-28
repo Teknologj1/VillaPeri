@@ -24,6 +24,7 @@ import {
   fichaPorToken,
   preencherFnrh,
 } from "./fnrh";
+import { registrarPagamento } from "./service";
 import {
   acessoDadoPessoal,
   acompanhante,
@@ -405,7 +406,7 @@ describe("preencher a ficha", () => {
 // ---------------------------------------------------------------------------
 
 describe("o que a página pública enxerga", () => {
-  it("mostra a estadia e o titular, e nada de dinheiro", async () => {
+  it("mostra a estadia, o titular e os valores DELE", async () => {
     const r = await reservaConfirmada();
     const { token } = await withTenant(anfitriaoId, (tx) =>
       enviarLinkDaFnrh(tx, anfitriaoId, r.id, AUTOR),
@@ -419,13 +420,123 @@ describe("o que a página pública enxerga", () => {
     expect(ficha?.titular.nome).toBe("Joana");
     expect(ficha?.adultos).toBe(4);
 
-    // Quem está do outro lado tem um link e mais nada. Um link que vaza não
-    // pode virar acesso ao financeiro da casa.
-    const texto = JSON.stringify(ficha);
-    expect(texto).not.toContain("totalCentavos");
-    expect(texto).not.toContain("sinalCentavos");
-    expect(texto).not.toContain("orcamento");
-    expect(texto).not.toContain(String(r.totalCentavos));
+    // Os valores da própria reserva, que o hóspede já tem: foi cotado,
+    // aceitou e pagou o sinal. A tela existe para ele não precisar procurar a
+    // conversa do WhatsApp para saber quanto falta.
+    expect(ficha?.estadia.totalCentavos).toBe(r.totalCentavos);
+    expect(ficha?.estadia.noites).toHaveLength(3);
+    expect(ficha?.estadia.checkin).toMatch(/^\d{2}:\d{2}$/);
+    expect(ficha?.estadia.checkout).toMatch(/^\d{2}:\d{2}$/);
+    expect(ficha?.estadia.acomodacao).toBeTruthy();
+
+    /*
+      Este teste já afirmou o contrário — "e nada de dinheiro", com a
+      justificativa de que um link que vaza não pode virar acesso ao
+      financeiro da casa.
+
+      A frase soava prudente e media a coisa errada: a página SEMPRE devolveu
+      o CPF do titular, porque o formulário o pré-preenche para ele poder
+      corrigir. Retinha o número inofensivo e entregava o sensível. O total de
+      uma reserva não é o financeiro da casa; é o extrato de quem está lendo.
+
+      O que limita o estrago de um link vazado continua valendo e é outra
+      coisa: token de uma reserva só, 60 dias, e morto assim que a reserva sai
+      de confirmada/hospedado — os dois testes seguintes.
+    */
+  });
+
+  it("os valores somam, e o saldo acompanha o que foi pago", async () => {
+    const r = await reservaConfirmada();
+    const { token } = await withTenant(anfitriaoId, (tx) =>
+      enviarLinkDaFnrh(tx, anfitriaoId, r.id, AUTOR),
+    );
+
+    const antes = await withTenant(anfitriaoId, (tx) =>
+      fichaPorToken(tx, token),
+    );
+    const e = antes!.estadia;
+
+    // A conta fechada: as partes somam o total gravado. Se o motor e a
+    // reserva divergirem, a tela do hóspede mostra uma conta que não fecha —
+    // e é ele quem percebe, na frente da recepção.
+    const somaDasNoites = e.noites.reduce((t, n) => t + n.precoCentavos, 0);
+    expect(somaDasNoites).toBe(e.subtotalNoitesCentavos);
+
+    const extras = e.extras.reduce((t, x) => t + x.valorCentavos, 0);
+    expect(
+      e.subtotalNoitesCentavos +
+        e.adicionalOcupacaoCentavos +
+        extras -
+        e.descontoCentavos,
+    ).toBe(e.totalCentavos);
+
+    expect(e.pagoCentavos).toBe(0);
+    expect(e.saldoCentavos).toBe(e.totalCentavos);
+
+    // Pago o sinal, o saldo cai exatamente o que entrou.
+    await withTenant(anfitriaoId, (tx) =>
+      registrarPagamento(tx, anfitriaoId, {
+        reservaId: r.id,
+        tipo: "sinal",
+        metodo: "pix",
+        valorCentavos: r.sinalCentavos,
+        data: "2027-04-01",
+        autor: AUTOR,
+      }),
+    );
+
+    const depois = await withTenant(anfitriaoId, (tx) =>
+      fichaPorToken(tx, token),
+    );
+    expect(depois!.estadia.pagoCentavos).toBe(r.sinalCentavos);
+    expect(depois!.estadia.saldoCentavos).toBe(
+      r.totalCentavos - r.sinalCentavos,
+    );
+  });
+
+  it("pagamento a mais não vira saldo devedor da casa para o hóspede", async () => {
+    const r = await reservaConfirmada();
+    const { token } = await withTenant(anfitriaoId, (tx) =>
+      enviarLinkDaFnrh(tx, anfitriaoId, r.id, AUTOR),
+    );
+    await withTenant(anfitriaoId, (tx) =>
+      registrarPagamento(tx, anfitriaoId, {
+        reservaId: r.id,
+        tipo: "saldo",
+        metodo: "pix",
+        valorCentavos: r.totalCentavos + 50_000,
+        data: "2027-04-01",
+        autor: AUTOR,
+      }),
+    );
+
+    const ficha = await withTenant(anfitriaoId, (tx) =>
+      fichaPorToken(tx, token),
+    );
+    // Zero, e não um número negativo: "nada a pagar". Quem resolve devolução
+    // é a recepção, com a ficha na mão, e não uma tela dizendo ao hóspede que
+    // a casa deve a ele.
+    expect(ficha!.estadia.saldoCentavos).toBe(0);
+    expect(ficha!.estadia.pagoCentavos).toBeGreaterThan(r.totalCentavos);
+  });
+
+  it("não devolve nomenclatura interna de tarifa nem ids de regra", async () => {
+    const r = await reservaConfirmada();
+    const { token } = await withTenant(anfitriaoId, (tx) =>
+      enviarLinkDaFnrh(tx, anfitriaoId, r.id, AUTOR),
+    );
+    const ficha = await withTenant(anfitriaoId, (tx) =>
+      fichaPorToken(tx, token),
+    );
+
+    // O que explica o preço para quem está lendo é o feriado e o fim de
+    // semana. "Especial Réveillon 2027/2028 — ajuste" é vocabulário da casa.
+    const noite = ficha!.estadia.noites[0]!;
+    expect(Object.keys(noite).sort()).toEqual(
+      ["ehFimDeSemana", "feriado", "noite", "precoCentavos"].sort(),
+    );
+    expect(JSON.stringify(ficha)).not.toContain("regraId");
+    expect(JSON.stringify(ficha)).not.toContain("regraNome");
   });
 
   it("não devolve nada para token vencido", async () => {
