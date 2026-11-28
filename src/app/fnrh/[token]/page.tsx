@@ -6,9 +6,9 @@ import { connection } from "next/server";
 
 import { withTenant } from "@/db/tenant";
 import { anfitriaoPorTokenFnrh } from "@/lib/anfitriao-publico";
-import { formatarPeriodo } from "@/lib/data";
 import { fichaPorToken } from "@/modules/reservas";
 
+import { Estadia } from "./Estadia";
 import { Formulario } from "./Formulario";
 
 export const metadata: Metadata = {
@@ -79,32 +79,38 @@ async function Conteudo({
       <p className="text-sm tracking-wide text-tinta-suave uppercase">
         {ficha.nomeDaCasa}
       </p>
-      <h1 className="mt-2 font-display text-4xl">Ficha de registro</h1>
+      <h1 className="mt-2 font-display text-4xl">
+        Olá, {ficha.titular.nome.split(" ")[0]}
+      </h1>
       <p className="mt-4 max-w-prose leading-relaxed text-tinta-suave">
-        Olá, {ficha.titular.nome.split(" ")[0]}! Esta ficha é exigida por lei
-        de todo meio de hospedagem no Brasil, e desde abril de 2026 é feita em
-        formato digital. Leva dois minutos.
+        Aqui estão os dados da sua estadia e o que falta para a chegada. Esta
+        página é só sua — guarde o link.
       </p>
 
-      <dl className="mt-8 grid gap-x-8 gap-y-3 rounded-xl border border-borda bg-creme-fundo px-6 py-5 sm:grid-cols-2">
-        <div className="flex justify-between gap-4 sm:block">
-          <dt className="text-sm text-tinta-suave">Sua estadia</dt>
-          <dd className="sm:mt-1">
-            {formatarPeriodo(ficha.entrada, ficha.saida)}
-          </dd>
-        </div>
-        <div className="flex justify-between gap-4 sm:block">
-          <dt className="text-sm text-tinta-suave">Reserva</dt>
-          <dd className="font-mono sm:mt-1">{ficha.codigo}</dd>
-        </div>
-      </dl>
+      <Estadia
+        estadia={ficha.estadia}
+        entrada={ficha.entrada}
+        saida={ficha.saida}
+        codigo={ficha.codigo}
+        adultos={ficha.adultos}
+        criancas={ficha.criancas}
+      />
 
-      {ficha.status === "conferida" && (
-        <p className="mt-8 rounded-xl border border-mata/30 bg-mata/5 px-5 py-4 leading-relaxed text-mata">
-          Sua ficha já foi conferida pela recepção. Se algum dado mudou, pode
-          corrigir aqui mesmo e enviar de novo.
+      <section className="mt-12">
+        <h2 className="font-display text-2xl">Ficha de registro</h2>
+        <p className="mt-2 max-w-prose leading-relaxed text-tinta-suave">
+          Exigida por lei de todo meio de hospedagem no Brasil, e desde abril
+          de 2026 em formato digital. Leva dois minutos, e feita agora poupa a
+          fila na chegada.
         </p>
-      )}
+
+        {ficha.status === "conferida" && (
+          <p className="mt-6 rounded-xl border border-mata/30 bg-mata/5 px-5 py-4 leading-relaxed text-mata">
+            Sua ficha já foi conferida pela recepção. Se algum dado mudou, pode
+            corrigir aqui mesmo e enviar de novo.
+          </p>
+        )}
+      </section>
 
       <Formulario
         token={token}

@@ -58,6 +58,7 @@ export {
 
 export {
   type DadosDaFnrh,
+  type EstadiaDoHospede,
   type FichaParaPreencher,
   type StatusFnrh,
   conferirFnrh,
