@@ -28,3 +28,6 @@ export {
   type CategoriaFoto,
   type Foto,
 } from "./fotos";
+
+export { TERMOS_DE_USO, VERSAO_DOS_TERMOS, type ClausulaDosTermos } from "./termos";
+export { hashCurto, hashDosTermos } from "./termos-hash";

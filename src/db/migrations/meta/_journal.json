@@ -148,6 +148,13 @@
       "when": 1795384401274,
       "tag": "0020_fila_com_reserva",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795897653304,
+      "tag": "0021_aceite_dos_termos",
+      "breakpoints": true
     }
   ]
 }

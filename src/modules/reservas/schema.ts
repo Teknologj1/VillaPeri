@@ -255,6 +255,25 @@ export const reserva = pgTable(
     fnrhToken: text("fnrh_token"),
     fnrhExpiraEm: timestamp("fnrh_expira_em", { withTimezone: true }),
 
+    /*
+      O aceite do contrato de uso do espaço.
+
+      Quatro colunas, e não uma booleana, porque o que vale juridicamente não
+      é "aceitou": é QUAL texto, QUANDO e DE ONDE. A versão é legível e serve
+      para conversar; o hash prende o texto exato, de forma que mudar uma
+      vírgula nas cláusulas muda o hash e o aceite antigo continua apontando
+      para o que foi realmente lido.
+
+      `termosIp` e `termosAgente` são a evidência de circunstância. Guardados
+      só para isso, e por isso não saem em resposta nenhuma ao hóspede nem à
+      RIIA: servem à casa no dia em que o aceite for contestado.
+    */
+    termosVersao: text("termos_versao"),
+    termosHash: text("termos_hash"),
+    termosAceitoEm: timestamp("termos_aceito_em", { withTimezone: true }),
+    termosIp: text("termos_ip"),
+    termosAgente: text("termos_agente"),
+
     horarioChegada: text("horario_chegada"),
     observacoes: text("observacoes"),
 
