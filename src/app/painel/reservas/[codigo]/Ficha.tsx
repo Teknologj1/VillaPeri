@@ -15,6 +15,7 @@ import { apenasDigitos, formatarTelefone } from "@/lib/telefone";
 import { exigirSessao } from "@/lib/sessao";
 import { buscarPropriedade, listarUnidadesAtivas } from "@/modules/anfitriao";
 import { podeNoModulo } from "@/modules/autenticacao";
+import { hashDosTermos } from "@/modules/conteudo";
 import {
   type ReservaCompleta,
   type StatusReserva,
@@ -140,6 +141,17 @@ export async function Ficha({ codigo }: { codigo: string }) {
 
   const { ficha, propriedade } = dados;
   const r = ficha.reserva;
+
+  /*
+    O aceite é comparado pelo HASH, não pela versão.
+
+    É o hash que prende o texto: versão igual com hash diferente significa que
+    alguém mexeu nas cláusulas sem trocar a versão, e aí o que o hóspede leu
+    não é o que está no ar. A recepção precisa saber disso ANTES de discutir
+    uma regra com ele — e não depois, com o PDF na mesa.
+  */
+  const termosDesatualizados =
+    r.termosAceitoEm !== null && r.termosHash !== hashDosTermos();
   const status = r.status as StatusReserva;
   const orcamento = r.orcamento as Orcamento;
   const falta = r.totalCentavos - ficha.pagoCentavos;
@@ -386,6 +398,77 @@ export async function Ficha({ codigo }: { codigo: string }) {
         ) : (
           <p className="mt-4 text-sm text-tinta-suave">
             Seu perfil não lança pagamentos.
+          </p>
+        )}
+      </Secao>
+
+      {/* --------------------------------------------------------------- */}
+
+      <Secao titulo="Contrato de uso do espaço">
+        <p className="mt-2 max-w-prose text-sm leading-relaxed text-tinta-suave">
+          Termos padrão da casa, aceitos pelo hóspede na mesma página do link
+          da ficha. O que fica registrado é a data, a hora e a VERSÃO do texto
+          aceito — e é a versão que responde, meses depois, o que exatamente
+          foi combinado.
+        </p>
+
+        <div className="mt-4 rounded-xl border border-borda bg-creme-fundo">
+          <Linha rotulo="Situação">
+            {r.termosAceitoEm ? (
+              termosDesatualizados ? (
+                <span className="rounded-full bg-dourado/25 px-3 py-1 text-sm">
+                  aceito numa versão antiga
+                </span>
+              ) : (
+                <span className="rounded-full bg-mata/10 px-3 py-1 text-sm text-mata">
+                  aceito
+                </span>
+              )
+            ) : (
+              <span className="text-tinta-suave">ainda não aceito</span>
+            )}
+          </Linha>
+          {r.termosAceitoEm && (
+            <>
+              <Linha rotulo="Quando">
+                {formatarInstante(r.termosAceitoEm, env.TZ_PROPRIEDADE)}
+              </Linha>
+              <Linha rotulo="Versão aceita">
+                <span className="font-mono text-sm">{r.termosVersao}</span>
+                {r.termosHash && (
+                  <span className="ml-2 font-mono text-xs text-tinta-suave">
+                    {r.termosHash.slice(0, 12)}
+                  </span>
+                )}
+              </Linha>
+              {r.fnrhToken && (
+                <Linha rotulo="Documento">
+                  <a
+                    href={`/fnrh/${r.fnrhToken}/contrato`}
+                    className="text-vinho hover:underline"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    abrir o contrato em PDF
+                  </a>
+                </Linha>
+              )}
+            </>
+          )}
+        </div>
+
+        {termosDesatualizados && (
+          <p className="mt-4 max-w-prose rounded-xl border border-dourado/40 bg-dourado/10 px-5 py-4 text-sm leading-relaxed">
+            O texto dos termos mudou depois deste aceite. O que vale para esta
+            reserva é a versão que o hóspede leu — o PDF mostra qual. A página
+            dele já pede um aceite novo; o antigo continua registrado.
+          </p>
+        )}
+
+        {!r.termosAceitoEm && r.fnrhStatus === "nao_enviada" && (
+          <p className="mt-4 max-w-prose text-sm leading-relaxed text-tinta-suave">
+            O aceite acontece na mesma página da ficha. Enquanto o link não for
+            enviado, o hóspede não tem como aceitar.
           </p>
         )}
       </Secao>

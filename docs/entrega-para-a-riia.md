@@ -1,0 +1,163 @@
+# Pacote de entrega para a RIIA
+
+Tudo o que a secretária de IA precisa para atender pela Villa Peri, num
+documento só. Estado conferido em produção em 29/11/2026.
+
+Os três outros documentos continuam valendo e tratam de pedaços:
+`integracao-riia.md` (como a API funciona), `envios-para-a-riia.md` (o que
+mandamos pelo webhook) e `resposta-disparaia.md` (o contrato de envio).
+Este aqui é o que se entrega.
+
+---
+
+## 1. Endereço e credencial
+
+| | |
+|---|---|
+| Base da API | `https://villa-peri.vercel.app/api/v1` |
+| Especificação | `GET /api/v1/openapi.json` — pública, sem chave |
+| Autenticação | `Authorization: Bearer vp_<prefixo>_<segredo>` |
+| Chave de produção | nome `DisparaAI`, nível 2, 60 chamadas por minuto |
+
+A chave em si **não está escrita aqui, e não está em lugar nenhum**: o banco
+guarda só o `sha256`. Foi entregue uma vez, por canal direto. Perdida, cria-se
+outra em `/painel/riia` e revoga-se a anterior — a revogação vale na chamada
+seguinte.
+
+A especificação é gerada a partir dos mesmos esquemas que validam as
+requisições, então ela não diverge do que a API aceita: são a mesma fonte.
+
+---
+
+## 2. O que a chave de nível 2 pode
+
+Dez ferramentas. Os escopos vêm do nível, e não de uma lista escrita à mão.
+
+**Nível 1 — consulta**
+
+| Ferramenta | O que faz |
+|---|---|
+| `buscar_disponibilidade` | datas e pessoas → total, noite a noite, regras; sem oferta, devolve o **motivo** |
+| `sugerir_datas` | quando não há oferta, propõe datas próximas que cabem nas regras |
+| `obter_acomodacoes` | descrição, capacidade, comodidades e fotos |
+| `obter_politicas` | horários, cancelamento, crianças, pets, café |
+| `consultar_base_local` | passeios, como chegar, perguntas frequentes |
+| `transferir_para_humano` | abre tarefa para a recepção, com resumo e motivo |
+
+**Nível 2 — acrescenta**
+
+| Ferramenta | O que faz |
+|---|---|
+| `criar_pre_reserva` | cria a pré-reserva e devolve código, prazo e sinal |
+| `consultar_reserva` | status e saldo, **só** quando o telefone da conversa é o do titular |
+| `enviar_link_fnrh` | entrega o link da ficha e registra o envio |
+| `solicitar_cancelamento` | calcula o que a política devolve e abre o pedido |
+
+**Fora do nível 2:** `gerar_cobranca` é nível 3 e é da Fase 3. A chave atual
+recebe `403` com `codigo: "sem_escopo"`, e a mensagem diz se a tranca é o
+escopo da chave ou o nível da conta — são lugares diferentes de resolver.
+
+---
+
+## 3. As três regras que não se negociam na conversa
+
+Estas são de desenho, e valem mesmo que o hóspede peça com jeito. A API não
+abre exceção, então a RIIA não deve prometer nenhuma.
+
+**Preço é o do motor.** Não há segunda tabela. O que `buscar_disponibilidade`
+devolve é o mesmo número que o site cota e o mesmo que fica gravado na
+reserva — isso é testado como critério de portão, nas três superfícies.
+Desconto fora da tabela não existe pela API: é transferência para a recepção.
+
+**Mínimo de noites é o da regra que cobre a NOITE DE ENTRADA.** Quando não
+cabe, a resposta vem com `MINIMO_DIARIAS` e o número; a saída é
+`sugerir_datas`, não insistir.
+
+**Pré-reserva não é reserva.** Ela segura as noites por um prazo curto e
+**expira sozinha** — a expiração é calculada na leitura, não depende de
+tarefa agendada. Quem confirma é a recepção, pelo WhatsApp, com o pagamento
+do sinal.
+
+---
+
+## 4. Quando transferir para a recepção
+
+Sempre que o pedido sair do que as ferramentas cobrem. Em vez de improvisar:
+`transferir_para_humano`, com resumo e motivo — isso vira uma tarefa visível
+em `/painel/riia`, e some da fila quando alguém a assume.
+
+Casos claros: desconto, exceção ao mínimo, pedido de reembolso fora da
+política, reclamação, dúvida sobre cobrança já feita, e qualquer coisa que
+exija decisão sobre dinheiro.
+
+---
+
+## 5. O que a RIIA nunca devolve ao hóspede
+
+- **Documento de hóspede.** Não sai em resposta nenhuma da API, por desenho.
+- **Dados de outra reserva.** `consultar_reserva` só responde ao telefone do
+  titular; telefone diferente recebe a mesma resposta de "não encontrada".
+- **Qualquer informação financeira da casa** além do que diz respeito à
+  reserva daquele hóspede.
+
+---
+
+## 6. Base de conhecimento disponível
+
+Treze itens publicados, consultáveis por `consultar_base_local`. É a mesma
+fonte que alimenta o site: a RIIA nunca responde diferente do que está
+publicado.
+
+| Tema | Itens |
+|---|---|
+| `politica` | 7 |
+| `passeio` | 4 |
+| `como_chegar` | 1 |
+| `a_casa` | 1 |
+
+Quando a base não cobre, a resposta certa é dizer que vai confirmar e
+transferir — não inventar.
+
+---
+
+## 7. Idempotência, limites e erros
+
+**Repetição.** `criar_pre_reserva` aceita `Idempotency-Key`. A mesma chave
+devolve a mesma reserva, com o mesmo código, em vez de criar duas — é o que a
+conversa do WhatsApp provoca quando reenvia uma mensagem. Mesma chave com
+corpo diferente devolve `409`.
+
+**Limite.** 60 chamadas por minuto nesta chave. Acima disso, `429`.
+
+**Erros** vêm sempre no mesmo formato, com código estável e mensagem em
+português:
+
+```json
+{ "erro": { "codigo": "sem_escopo", "mensagem": "…", "dados": { } } }
+```
+
+---
+
+## 8. O caminho de volta: o que a casa manda para a DisparaAI
+
+Documentado em `resposta-disparaia.md` e provado por teste com validador
+independente. Em resumo: `POST` no webhook da instância, corpo assinado em
+`X-VillaPeri-Assinatura` com HMAC-SHA256 sobre `t.<corpo cru>`, `id` estável
+entre tentativas, 202 ao enfileirar, 200 na repetição, 422 para número sem
+WhatsApp.
+
+---
+
+## 9. O que falta, e de quem é
+
+| | |
+|---|---|
+| Provisionar a integração Villa Peri na instância | **DisparaAI** |
+| Guardar o segredo do webhook do lado deles | **DisparaAI** |
+| Teste conjunto, com reenvio proposital | os dois, depois do acima |
+
+A sondagem `npm run riia:sondar` responde, sem entregar mensagem a ninguém,
+se o segredo bate dos dois lados. Em 28/11 ela devolveu `404 integração Villa
+Peri não configurada para esta instância` — e o mesmo 404 para um nome de
+instância inexistente, o que mostra que a assinatura nem chegou a ser
+avaliada.
