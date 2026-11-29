@@ -21,7 +21,8 @@
     "demo:dados": "tsx scripts/dados-demo.ts",
     "chave": "tsx scripts/chave-api.ts",
     "db:migrate:api": "tsx scripts/migrar-via-api.ts",
-    "riia:sondar": "tsx scripts/sondar-riia.ts"
+    "riia:sondar": "tsx scripts/sondar-riia.ts",
+    "chave:api": "tsx scripts/chave-via-api.ts"
   },
   "dependencies": {
     "@date-fns/tz": "^1.4.1",
