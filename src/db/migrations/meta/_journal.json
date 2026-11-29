@@ -162,6 +162,13 @@
       "when": 1795963208155,
       "tag": "0022_limpeza",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795964956604,
+      "tag": "0023_despesas",
+      "breakpoints": true
     }
   ]
 }

@@ -19,3 +19,4 @@ export * from "@/modules/reservas/schema";
 export * from "@/modules/notificacoes/schema";
 export * from "@/modules/riia/schema";
 export * from "@/modules/limpeza/schema";
+export * from "@/modules/despesas/schema";
