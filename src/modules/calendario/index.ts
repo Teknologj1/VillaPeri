@@ -29,9 +29,12 @@ export {
 
 export {
   type NoiteParaOcupar,
+  type NoitesDeUmaOrigem,
   type OrigemNoite,
   buscarNoitesOcupadas,
   liberarNoitesPorOrigem,
+  noitesForaDeVenda,
+  noitesVendidasPorOrigem,
   ocuparNoites,
 } from "./repo";
 

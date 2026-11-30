@@ -11,7 +11,12 @@ import {
   reserva,
   solicitacao,
 } from "./schema";
-import { type StatusReserva, TODOS_OS_STATUS, seguraNoites } from "./status";
+import {
+  STATUS_QUE_OCUPARAM,
+  type StatusReserva,
+  TODOS_OS_STATUS,
+  seguraNoites,
+} from "./status";
 
 /**
  * As leituras que o painel faz.
@@ -254,18 +259,17 @@ export async function ocupacaoDoDia(
   tx: Tx,
   dia: Noite,
 ): Promise<OcupacaoDoDia[]> {
-  const ativos = ["confirmada", "hospedado", "concluida"] as const;
   const pessoas = sql<number>`(${reserva.adultos} + ${reserva.criancas})::int`;
 
   const [saidas, chegadas] = await Promise.all([
     tx
       .select({ unidadeId: reserva.unidadeId, pessoas })
       .from(reserva)
-      .where(and(eq(reserva.saida, dia), inArray(reserva.status, ativos))),
+      .where(and(eq(reserva.saida, dia), inArray(reserva.status, STATUS_QUE_OCUPARAM))),
     tx
       .select({ unidadeId: reserva.unidadeId, pessoas })
       .from(reserva)
-      .where(and(eq(reserva.entrada, dia), inArray(reserva.status, ativos))),
+      .where(and(eq(reserva.entrada, dia), inArray(reserva.status, STATUS_QUE_OCUPARAM))),
   ]);
 
   const mapa = new Map<string, OcupacaoDoDia>();
@@ -554,4 +558,108 @@ export async function contarSolicitacoesAbertas(tx: Tx): Promise<number> {
     .from(solicitacao)
     .where(eq(solicitacao.status, "nova"));
   return linha?.total ?? 0;
+}
+
+// ---------------------------------------------------------------------------
+// Fechamento do mês
+// ---------------------------------------------------------------------------
+
+export type CaixaDoPeriodo = {
+  /** Tudo que entrou, sem descontar devolução. */
+  entrouCentavos: number;
+  /** O que voltou para o hóspede, em módulo (positivo). */
+  devolvidoCentavos: number;
+  /** Entrou − devolvido. É o número que bate com o extrato. */
+  liquidoCentavos: number;
+  porTipo: { tipo: string; totalCentavos: number; lancamentos: number }[];
+  porMetodo: { metodo: string; totalCentavos: number; lancamentos: number }[];
+};
+
+/**
+ * O dinheiro que de fato se moveu no período.
+ *
+ * Regime de CAIXA: o que importa é a data do pagamento, não a da estadia. Uma
+ * reserva de réveillon paga em outubro entra no caixa de outubro, e o sinal de
+ * uma estadia que só vai acontecer em março já está aqui.
+ *
+ * Reembolso está gravado com valor NEGATIVO — `registrarPagamento` recusa
+ * reembolso positivo —, então a soma simples já é o líquido. É a mesma
+ * convenção da devolução em `despesa`.
+ */
+export async function caixaDoPeriodo(
+  tx: Tx,
+  de: Noite,
+  ate: Noite,
+): Promise<CaixaDoPeriodo> {
+  const no = and(gte(pagamento.data, de), lte(pagamento.data, ate));
+  const total = sql<number>`sum(${pagamento.valorCentavos})::int`;
+  const quantos = sql<number>`count(*)::int`;
+
+  const [porTipo, porMetodo] = await Promise.all([
+    tx
+      .select({ tipo: pagamento.tipo, totalCentavos: total, lancamentos: quantos })
+      .from(pagamento)
+      .where(no)
+      .groupBy(pagamento.tipo),
+    tx
+      .select({ metodo: pagamento.metodo, totalCentavos: total, lancamentos: quantos })
+      .from(pagamento)
+      .where(no)
+      .groupBy(pagamento.metodo),
+  ]);
+
+  let entrouCentavos = 0;
+  let devolvidoCentavos = 0;
+  for (const l of porTipo) {
+    if (l.totalCentavos < 0) devolvidoCentavos += -l.totalCentavos;
+    else entrouCentavos += l.totalCentavos;
+  }
+
+  return {
+    entrouCentavos,
+    devolvidoCentavos,
+    liquidoCentavos: entrouCentavos - devolvidoCentavos,
+    porTipo: porTipo.sort((a, b) => b.totalCentavos - a.totalCentavos),
+    porMetodo: porMetodo.sort((a, b) => b.totalCentavos - a.totalCentavos),
+  };
+}
+
+export type ReservaQueContou = {
+  id: string;
+  canal: string;
+  pessoas: number;
+};
+
+/**
+ * As reservas que de fato ocuparam a casa no período.
+ *
+ * Serve para o relatório saber QUAIS noites do calendário contam: o calendário
+ * guarda o preço de cada noite, mas não sabe se a reserva que a segurou está
+ * confirmada ou é uma pré-reserva que vai expirar.
+ *
+ * Note `STATUS_QUE_OCUPARAM`, e não `STATUS_ATIVOS`: esta última inclui
+ * pré-reserva, porque descreve quem segura noite no calendário — que é outra
+ * pergunta.
+ */
+export async function reservasQueContaramNoPeriodo(
+  tx: Tx,
+  de: Noite,
+  ate: Noite,
+): Promise<ReservaQueContou[]> {
+  return tx
+    .select({
+      id: reserva.id,
+      canal: reserva.canal,
+      pessoas: sql<number>`(${reserva.adultos} + ${reserva.criancas})::int`,
+    })
+    .from(reserva)
+    .where(
+      and(
+        inArray(reserva.status, STATUS_QUE_OCUPARAM),
+        // Qualquer reserva que toque o período: entrou antes e saiu depois
+        // também ocupou noites dentro dele.
+        lte(reserva.entrada, ate),
+        gte(reserva.saida, de),
+      ),
+    );
 }

@@ -54,6 +54,24 @@ const SEGURAM_NOITES: StatusReserva[] = [
   "concluida",
 ];
 
+/**
+ * Os status que contam como ocupação DE VERDADE.
+ *
+ * Não confundir com os que seguram noites: `pre_reserva` e
+ * `aguardando_aprovacao` seguram o calendário — é para isso que existem —, mas
+ * podem expirar ou ser recusadas. Contá-las num relatório inflaria a ocupação
+ * e a receita com estadias que talvez nunca aconteçam, e o número ficaria bom
+ * justamente nos meses em que entra muita pré-reserva que não fecha.
+ *
+ * `concluida` conta: a estadia aconteceu. `cancelada` e `no_show` não contam e
+ * nem seguram noites.
+ */
+export const STATUS_QUE_OCUPARAM: StatusReserva[] = [
+  "confirmada",
+  "hospedado",
+  "concluida",
+];
+
 export function podeIrPara(de: StatusReserva, para: StatusReserva): boolean {
   return TRANSICOES[de].includes(para);
 }

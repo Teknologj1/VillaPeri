@@ -7,6 +7,7 @@
 export {
   ACAO_PARA,
   ROTULO_STATUS,
+  STATUS_QUE_OCUPARAM,
   TODOS_OS_STATUS,
   type FaixaCancelamento,
   type StatusReserva,
@@ -19,6 +20,13 @@ export {
   seguraNoites,
   vencida,
 } from "./status";
+
+export {
+  type CaixaDoPeriodo,
+  type ReservaQueContou,
+  caixaDoPeriodo,
+  reservasQueContaramNoPeriodo,
+} from "./consultas";
 
 export {
   type FichaDoHospede,

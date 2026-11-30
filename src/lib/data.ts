@@ -148,6 +148,33 @@ export function formatarNoite(noite: Noite, comAno = true): string {
   return comAno ? `${dia}/${mes}/${ano}` : `${dia}/${mes}`;
 }
 
+/**
+ * O primeiro e o último dia do mês de uma data.
+ *
+ * `fimDoMes` descobre o último dia com `Date.UTC(ano, mes, 0)` — o dia zero do
+ * mês SEGUINTE, que o próprio calendário resolve como o último do mês
+ * corrente, inclusive em fevereiro de ano bissexto. É UTC de propósito: a
+ * noite é uma string sem fuso, e passá-la pelo fuso do servidor devolveria o
+ * dia anterior a oeste de Greenwich.
+ *
+ * Viviam privadas na tela de despesas; o relatório mensal precisa das mesmas,
+ * e duas cópias de uma regra de calendário é uma cópia a mais.
+ */
+export function inicioDoMes(dia: Noite): Noite {
+  return `${dia.slice(0, 7)}-01`;
+}
+
+export function fimDoMes(dia: Noite): Noite {
+  const [ano, mes] = dia.split("-").map(Number);
+  const ultimo = new Date(Date.UTC(ano!, mes!, 0)).getUTCDate();
+  return `${dia.slice(0, 7)}-${String(ultimo).padStart(2, "0")}`;
+}
+
+/** Quantos dias tem o mês de uma data. */
+export function diasNoMes(dia: Noite): number {
+  return Number(fimDoMes(dia).slice(8));
+}
+
 /** "sex, 11 dez" — para listas em que o dia da semana importa. */
 export function formatarNoiteCurta(noite: Noite): string {
   const [, mes, dia] = noite.split("-");
