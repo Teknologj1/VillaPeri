@@ -126,7 +126,7 @@ const MATRIZ: Record<
       limpeza: ["editar"],
       enxoval: ["editar"],
       despesas: ["editar"],
-      relatorios: ["ver", "Só o resumo"],
+      relatorios: ["ver"],
       usuarios: ["nenhum"],
       auditoria: ["nenhum"],
     },

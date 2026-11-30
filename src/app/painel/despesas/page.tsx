@@ -4,7 +4,12 @@ import { Suspense } from "react";
 
 import { withTenant } from "@/db/tenant";
 import { env } from "@/env";
-import { formatarNoite, hojeNaPropriedade } from "@/lib/data";
+import {
+  fimDoMes,
+  formatarNoite,
+  hojeNaPropriedade,
+  inicioDoMes,
+} from "@/lib/data";
 import { formatarReais } from "@/lib/dinheiro";
 import { exigirSessao } from "@/lib/sessao";
 import { podeNoModulo } from "@/modules/autenticacao";
@@ -21,18 +26,6 @@ export const metadata: Metadata = {
   title: "Despesas",
   robots: { index: false, follow: false },
 };
-
-/** O primeiro dia do mês de uma data. */
-function inicioDoMes(dia: string): string {
-  return `${dia.slice(0, 7)}-01`;
-}
-
-/** O último dia do mês de uma data, sem passar por `Date` com fuso. */
-function fimDoMes(dia: string): string {
-  const [ano, mes] = dia.split("-").map(Number);
-  const ultimo = new Date(Date.UTC(ano!, mes!, 0)).getUTCDate();
-  return `${dia.slice(0, 7)}-${String(ultimo).padStart(2, "0")}`;
-}
 
 async function Conteudo({
   searchParams,

@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
 
 import { ehViolacaoDeUnicidade } from "@/db/erros";
 import type { Tx } from "@/db/tenant";
@@ -177,3 +177,80 @@ export async function buscarRegrasEstadia(tx: Tx) {
 }
 
 export { bloqueio, noiteOcupada, regraEstadia };
+
+// ---------------------------------------------------------------------------
+// Fechamento do mês
+// ---------------------------------------------------------------------------
+
+export type NoitesDeUmaOrigem = {
+  origemId: string;
+  noites: number;
+  totalCentavos: number;
+};
+
+/**
+ * As noites vendidas no período, somadas NO BANCO, por origem.
+ *
+ * Devolve por `origem_id` — e não um total só — porque quem chama precisa
+ * cruzar com a reserva para saber o canal. O cruzamento é em memória, com uma
+ * dúzia de linhas por mês; a soma, que é o que pesa, fica no Postgres.
+ *
+ * `origemIds` é a lista das reservas que CONTAM. O calendário guarda o preço
+ * de cada noite mas não sabe se a reserva que a segurou está confirmada ou é
+ * uma pré-reserva que vai expirar — quem sabe isso é o módulo de Reservas, e
+ * é de lá que a lista vem. Sem ela, um mês cheio de pré-reserva que não fecha
+ * apareceria como o melhor mês do ano.
+ */
+export async function noitesVendidasPorOrigem(
+  tx: Tx,
+  de: Noite,
+  ate: Noite,
+  origemIds: string[],
+): Promise<NoitesDeUmaOrigem[]> {
+  if (origemIds.length === 0) return [];
+
+  return tx
+    .select({
+      origemId: noiteOcupada.origemId,
+      noites: sql<number>`count(*)::int`,
+      // `coalesce` porque `preco_centavos` é nulo em noite que não veio de
+      // reserva — e, por garantia, numa reserva antiga sem preço gravado.
+      totalCentavos: sql<number>`coalesce(sum(${noiteOcupada.precoCentavos}), 0)::int`,
+    })
+    .from(noiteOcupada)
+    .where(
+      and(
+        eq(noiteOcupada.origem, "reserva"),
+        gte(noiteOcupada.noite, de),
+        lte(noiteOcupada.noite, ate),
+        inArray(noiteOcupada.origemId, origemIds),
+      ),
+    )
+    .groupBy(noiteOcupada.origemId);
+}
+
+/**
+ * Quantas noites o período tem fechadas por bloqueio ou intervalo de limpeza.
+ *
+ * Saem do DENOMINADOR da ocupação: uma casa fechada para reforma em metade do
+ * mês não teve 50% de ocupação, teve 100% do que estava à venda. Misturar as
+ * duas coisas faz a taxa despencar justamente no mês em que a decisão de
+ * fechar foi deliberada.
+ */
+export async function noitesForaDeVenda(
+  tx: Tx,
+  de: Noite,
+  ate: Noite,
+): Promise<number> {
+  const [linha] = await tx
+    .select({ noites: sql<number>`count(*)::int` })
+    .from(noiteOcupada)
+    .where(
+      and(
+        inArray(noiteOcupada.origem, ["bloqueio", "limpeza"]),
+        gte(noiteOcupada.noite, de),
+        lte(noiteOcupada.noite, ate),
+      ),
+    );
+  return linha?.noites ?? 0;
+}

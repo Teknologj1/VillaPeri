@@ -3,14 +3,17 @@ import { describe, expect, it } from "vitest";
 import {
   comoNoite,
   diaDaSemana,
+  diasNoMes,
   diferencaEmDias,
   ehNoiteDeFimDeSemana,
+  fimDoMes,
   formatarInstante,
   formatarNoite,
   formatarNoiteCurta,
   formatarPeriodo,
   hojeNaPropriedade,
   horasAteCheckin,
+  inicioDoMes,
   instanteNaPropriedade,
   noitesDaEstadia,
   somarDias,
@@ -206,5 +209,40 @@ describe("como a data aparece na tela", () => {
     expect(formatarInstante(instante, "America/Sao_Paulo")).toBe(
       "11/12/2026, 23:30",
     );
+  });
+});
+
+describe("o mês", () => {
+  it("começa no dia 1º", () => {
+    expect(inicioDoMes("2026-11-30")).toBe("2026-11-01");
+  });
+
+  it("termina no último dia, que varia", () => {
+    expect(fimDoMes("2026-11-15")).toBe("2026-11-30");
+    expect(fimDoMes("2026-12-01")).toBe("2026-12-31");
+    expect(fimDoMes("2026-02-10")).toBe("2026-02-28");
+  });
+
+  it("fevereiro de ano bissexto tem 29", () => {
+    // 2028 é bissexto. Errar isto tira um dia inteiro do fechamento de
+    // fevereiro e da conta de ocupação, a cada quatro anos.
+    expect(fimDoMes("2028-02-01")).toBe("2028-02-29");
+    expect(diasNoMes("2028-02-01")).toBe(29);
+  });
+
+  it("dezembro não vira janeiro do ano seguinte", () => {
+    // `Date.UTC(ano, 12, 0)` é 31 de dezembro, e não 31 de janeiro: é o mês
+    // seguinte com dia zero, e o calendário resolve a volta do ano sozinho.
+    expect(fimDoMes("2026-12-31")).toBe("2026-12-31");
+    expect(diasNoMes("2026-12-05")).toBe(31);
+  });
+
+  it("não passa pelo fuso do servidor", () => {
+    // A noite é string sem fuso. Se estes helpers passassem por `new Date()`
+    // no fuso local, o primeiro dia do mês viraria o último do anterior em
+    // qualquer fuso a oeste de Greenwich — e o relatório de novembro
+    // começaria em 31 de outubro.
+    expect(inicioDoMes("2026-01-01")).toBe("2026-01-01");
+    expect(fimDoMes("2026-01-01")).toBe("2026-01-31");
   });
 });

@@ -13,6 +13,7 @@ const LINKS = [
   { href: "/painel/limpeza", texto: "Limpeza" },
   { href: "/painel/enxoval", texto: "Enxoval" },
   { href: "/painel/despesas", texto: "Despesas" },
+  { href: "/painel/relatorios", texto: "Relatórios" },
   { href: "/painel/tarifas", texto: "Tarifas" },
   { href: "/painel/simulador", texto: "Simulador" },
   { href: "/painel/riia", texto: "RIIA" },
