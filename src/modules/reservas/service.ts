@@ -12,6 +12,7 @@ import {
   enfileirar,
   reservaConfirmadaParaAnfitriao,
   reservaConfirmadaParaHospede,
+  solicitacaoDescartadaParaHospede,
   solicitacaoParaAnfitriao,
   solicitacaoParaHospede,
 } from "@/modules/notificacoes";
@@ -19,9 +20,12 @@ import { buscarPoliticaPadrao, orcarEstadia } from "@/modules/tarifas";
 
 import { hospede, pagamento, reserva, solicitacao } from "./schema";
 import {
+  notaDaCasa,
   type StatusReserva,
+  type StatusSolicitacao,
   devolucaoAoCancelar,
   exigirTransicao,
+  exigirTransicaoDeSolicitacao,
   seguraNoites,
 } from "./status";
 
@@ -652,3 +656,128 @@ async function avisarConfirmacao(tx: Tx, anfitriaoId: string, reservaId: string)
 }
 
 export { NoiteIndisponivelError };
+
+// ---------------------------------------------------------------------------
+// Pedidos (solicitações)
+// ---------------------------------------------------------------------------
+
+export type MudancaDoPedido = {
+  /** Nota interna de quem mexeu. Não vai para o hóspede. */
+  motivo?: string | null;
+  /** Avisar quem pediu. Só vale ao descartar, e só se houver contato. */
+  avisarHospede?: boolean;
+};
+
+/**
+ * Move um pedido entre os estados.
+ *
+ * Antes disto o painel alcançava UM dos quatro estados do enum —
+ * `convertida`, escrito de dentro de `criarReserva`. Não havia como marcar um
+ * pedido como respondido nem descartá-lo, então um pedido que não virasse
+ * reserva ficava aberto para sempre.
+ *
+ * O MOTIVO é acrescentado à observação, nunca por cima: o campo guarda o que
+ * o hóspede escreveu no site, e sobrescrever isso apagaria a única coisa que
+ * ele disse por conta própria.
+ *
+ * O aviso ao hóspede é opcional e por decisão de quem descarta — recusa é
+ * conversa, e o painel traz o WhatsApp ao lado do botão. Quando pedido, sai
+ * pelos canais em que o pedido trouxe contato, como já acontece quando ele
+ * chega.
+ */
+export async function mudarStatusDoPedido(
+  tx: Tx,
+  anfitriaoId: string,
+  id: string,
+  novo: StatusSolicitacao,
+  mudanca: MudancaDoPedido,
+  autor: Autor,
+): Promise<typeof solicitacao.$inferSelect> {
+  const [antes] = await tx
+    .select()
+    .from(solicitacao)
+    .where(and(eq(solicitacao.anfitriaoId, anfitriaoId), eq(solicitacao.id, id)))
+    .limit(1);
+  if (!antes) throw new Error("Pedido não encontrado.");
+
+  exigirTransicaoDeSolicitacao(antes.status as StatusSolicitacao, novo);
+
+  const motivo = mudanca.motivo?.trim();
+  const observacao = motivo
+    ? [antes.observacao, notaDaCasa(novo, motivo)].filter(Boolean).join("\n")
+    : antes.observacao;
+
+  const [depois] = await tx
+    .update(solicitacao)
+    .set({ status: novo, observacao, atualizadoEm: new Date() })
+    .where(and(eq(solicitacao.anfitriaoId, anfitriaoId), eq(solicitacao.id, id)))
+    .returning();
+
+  if (novo === "descartada" && mudanca.avisarHospede) {
+    const propriedade = await buscarPropriedade(tx);
+    const texto = solicitacaoDescartadaParaHospede({
+      codigo: antes.codigo,
+      nome: antes.nome,
+      entrada: antes.entrada,
+      saida: antes.saida,
+      noites: noitesDaEstadia(antes.entrada, antes.saida).length,
+      adultos: antes.adultos,
+      criancas: antes.criancas,
+      totalCotadoCentavos: antes.totalCotadoCentavos,
+      telefone: antes.telefone,
+      email: antes.email,
+      observacao: antes.observacao,
+      nomeDaCasa: propriedade.nome,
+    });
+
+    await enfileirar(tx, [
+      ...(antes.email
+        ? [
+            {
+              anfitriaoId,
+              canal: "email" as const,
+              paraQuem: "hospede" as const,
+              destinatario: antes.email,
+              nomeDestinatario: antes.nome,
+              ...texto,
+              evento: "solicitacao.descartada",
+              referenciaTipo: "solicitacao",
+              referenciaId: antes.id,
+            },
+          ]
+        : []),
+      ...(antes.telefone
+        ? [
+            {
+              anfitriaoId,
+              canal: "whatsapp" as const,
+              paraQuem: "hospede" as const,
+              destinatario: apenasDigitos(antes.telefone),
+              nomeDestinatario: antes.nome,
+              assunto: null,
+              corpo: texto.corpo,
+              evento: "solicitacao.descartada",
+              referenciaTipo: "solicitacao",
+              referenciaId: antes.id,
+            },
+          ]
+        : []),
+    ]);
+  }
+
+  await auditar(tx, {
+    anfitriaoId,
+    entidade: "solicitacao",
+    entidadeId: id,
+    acao: novo === "descartada" ? "descartou" : "mudou_status",
+    autor,
+    valorAntes: { status: antes.status },
+    valorDepois: {
+      status: novo,
+      ...(motivo ? { motivo } : {}),
+      ...(mudanca.avisarHospede ? { avisouHospede: true } : {}),
+    },
+  });
+
+  return depois!;
+}
