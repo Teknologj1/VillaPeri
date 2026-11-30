@@ -37,11 +37,15 @@ async function principal() {
       nome: { type: "string" },
       nivel: { type: "string", default: "1" },
       limite: { type: "string", default: "60" },
+      revogar: { type: "string" },
     },
   });
 
-  if (!values.nome) {
-    console.error('Uso: --nome "DisparaAI" [--nivel 2] [--limite 60]');
+  if (!values.nome && !values.revogar) {
+    console.error(
+      'Uso: --nome "DisparaAI" [--nivel 2] [--limite 60]\n' +
+        '     --revogar "<nome da chave>"',
+    );
     process.exit(1);
   }
   const nivel = Number(values.nivel);
@@ -53,6 +57,32 @@ async function principal() {
   const ref = process.env.SUPABASE_PROJECT_REF;
   if (!ref) {
     console.error("Defina SUPABASE_PROJECT_REF.");
+    process.exit(1);
+  }
+
+  if (values.revogar) {
+    const { executorSupabase } = await import("./_executor-sql");
+    const ex = executorSupabase(ref);
+    const revogadas = await ex.consultar<{ nome: string; prefixo: string }>(`
+      set role villaperi_owner;
+      update chave_api set revogada_em = now(), atualizado_em = now()
+       where nome = ${texto(values.revogar)} and revogada_em is null
+       returning nome, prefixo;
+    `);
+    if (revogadas.length === 0) {
+      console.error(`Nenhuma chave ativa chamada "${values.revogar}".`);
+      process.exit(1);
+    }
+    for (const c of revogadas) {
+      console.log(`Revogada: ${c.nome} (vp_${c.prefixo}_…).`);
+    }
+    console.log("A próxima chamada com ela já é recusada.");
+    return;
+  }
+
+  const nome = values.nome;
+  if (!nome) {
+    console.error('Falta --nome para criar a chave.');
     process.exit(1);
   }
 
@@ -72,13 +102,13 @@ async function principal() {
   const [alvo] = await ex.consultar<{ anfitriao_id: string; ja_existe: boolean }>(`
     select
       (select id from anfitriao order by criado_em limit 1) as anfitriao_id,
-      exists(select 1 from chave_api where nome = ${texto(values.nome)}
+      exists(select 1 from chave_api where nome = ${texto(nome)}
              and revogada_em is null) as ja_existe
   `);
   if (!alvo?.anfitriao_id) throw new Error("Não há anfitrião. Rode a semente.");
   if (alvo.ja_existe) {
     throw new Error(
-      `Já existe chave ativa chamada "${values.nome}". Revogue-a antes, ou ` +
+      `Já existe chave ativa chamada "${nome}". Revogue-a antes, ou ` +
         "use outro nome — duas chaves com o mesmo nome tornam impossível " +
         "saber qual revogar no dia em que uma vazar.",
     );
@@ -93,7 +123,7 @@ async function principal() {
     insert into chave_api
       (anfitriao_id, nome, prefixo, hash, escopos, nivel_autonomia, limite_por_minuto)
     values (
-      ${texto(alvo.anfitriao_id)}, ${texto(values.nome.trim())},
+      ${texto(alvo.anfitriao_id)}, ${texto(nome.trim())},
       ${texto(prefixo)}, ${texto(hashDaChave(segredo))},
       ${escoposSql}, ${nivel}, ${Number(values.limite)}
     );

@@ -219,6 +219,71 @@ async function montarFicha(
 }
 
 // ---------------------------------------------------------------------------
+// Ocupação do dia, sem dado pessoal
+// ---------------------------------------------------------------------------
+
+export type OcupacaoDoDia = {
+  unidadeId: string;
+  /** Pessoas que saem hoje. `null` quando ninguém sai. */
+  pessoasQueSaem: number | null;
+  /** Pessoas que chegam hoje. `null` quando ninguém chega. */
+  pessoasQueChegam: number | null;
+};
+
+/**
+ * Quem sai e quem chega, por unidade, SEM dizer quem.
+ *
+ * Existe para a governança. A matriz de perfis diz que ela "nunca vê valores
+ * nem contatos; vê apenas 'Quarto 3: saída hoje, troca completa de enxoval'"
+ * — e a forma de garantir isso não é a tela lembrar de esconder, é o dado
+ * nunca sair daqui.
+ *
+ * `hojeNaCasa` devolveria a mesma informação, mas junto com nome, telefone e
+ * valores. Passar aquela estrutura pelo módulo de limpeza significaria o dado
+ * pessoal atravessar código que não tem nada que vê-lo, e depender de todo
+ * mapeamento futuro lembrar de descartá-lo. Esta função corta na origem.
+ *
+ * A contagem de pessoas fica porque é o que dimensiona o enxoval, e não
+ * identifica ninguém.
+ *
+ * A saída é consultada por `saida = dia`, e não por noite ocupada: a noite de
+ * 14 a 15 pertence ao dia 14, então no dia da saída o hóspede não tem noite
+ * nenhuma. É a mesma armadilha de `hojeNaCasa`.
+ */
+export async function ocupacaoDoDia(
+  tx: Tx,
+  dia: Noite,
+): Promise<OcupacaoDoDia[]> {
+  const ativos = ["confirmada", "hospedado", "concluida"] as const;
+  const pessoas = sql<number>`(${reserva.adultos} + ${reserva.criancas})::int`;
+
+  const [saidas, chegadas] = await Promise.all([
+    tx
+      .select({ unidadeId: reserva.unidadeId, pessoas })
+      .from(reserva)
+      .where(and(eq(reserva.saida, dia), inArray(reserva.status, ativos))),
+    tx
+      .select({ unidadeId: reserva.unidadeId, pessoas })
+      .from(reserva)
+      .where(and(eq(reserva.entrada, dia), inArray(reserva.status, ativos))),
+  ]);
+
+  const mapa = new Map<string, OcupacaoDoDia>();
+  const pegar = (id: string) => {
+    let o = mapa.get(id);
+    if (!o) {
+      o = { unidadeId: id, pessoasQueSaem: null, pessoasQueChegam: null };
+      mapa.set(id, o);
+    }
+    return o;
+  };
+  for (const r of saidas) pegar(r.unidadeId).pessoasQueSaem = r.pessoas;
+  for (const r of chegadas) pegar(r.unidadeId).pessoasQueChegam = r.pessoas;
+
+  return [...mapa.values()];
+}
+
+// ---------------------------------------------------------------------------
 // Hoje na casa
 // ---------------------------------------------------------------------------
 

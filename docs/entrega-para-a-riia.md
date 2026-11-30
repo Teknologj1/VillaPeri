@@ -57,6 +57,28 @@ Dez ferramentas. Os escopos vêm do nível, e não de uma lista escrita à mão.
 recebe `403` com `codigo: "sem_escopo"`, e a mensagem diz se a tranca é o
 escopo da chave ou o nível da conta — são lugares diferentes de resolver.
 
+### Nesta primeira etapa, só as de consulta
+
+A DisparaAI informou que começa usando as seis de nível 1 — as cinco de
+consulta e a transferência. Pré-reserva, consulta de reserva, ficha e
+cancelamento ficam para a etapa seguinte.
+
+A chave entregue é de **nível 2** mesmo assim, por decisão do proprietário:
+quando a etapa seguinte chegar, não há troca de credencial no meio do
+caminho. Em troca, as quatro ferramentas de nível 2 ficam alcançáveis por
+quem tiver a chave antes de serem usadas de propósito — e é por isso que a
+revogação é imediata e existe num comando:
+
+```
+npm run chave:api -- --revogar "DisparaAI"
+```
+
+Conferi as duas pontas em produção antes de decidir: uma chave de nível 1
+consulta (200) e transferência (200), e é **recusada com 403** ao tentar
+criar pré-reserva, com a mensagem dizendo que a ferramenta é do nível 2 e a
+conta está no 1. O menor privilégio funciona de verdade, caso um dia se
+queira voltar a ele.
+
 ---
 
 ## 3. As três regras que não se negociam na conversa
@@ -152,8 +174,9 @@ WhatsApp.
 
 | | |
 |---|---|
-| Provisionar a integração Villa Peri na instância | **DisparaAI** |
-| Guardar o segredo do webhook do lado deles | **DisparaAI** |
+| Provisionar a integração Villa Peri na instância | **DisparaAI** — em andamento |
+| Guardar a chave e o segredo do lado deles | **DisparaAI** — em andamento |
+| Rodar a sondagem de novo quando avisarem | nós |
 | Teste conjunto, com reenvio proposital | os dois, depois do acima |
 
 A sondagem `npm run riia:sondar` responde, sem entregar mensagem a ninguém,
@@ -161,3 +184,10 @@ se o segredo bate dos dois lados. Em 28/11 ela devolveu `404 integração Villa
 Peri não configurada para esta instância` — e o mesmo 404 para um nome de
 instância inexistente, o que mostra que a assinatura nem chegou a ser
 avaliada.
+
+A DisparaAI confirmou o diagnóstico: a integração ainda não estava salva do
+lado deles. Vão salvar a chave e o segredo e avisar para a sondagem rodar de
+novo. Quando avisarem, o resultado esperado muda: a requisição A, com segredo
+errado, passa a responder **401**, e a B, com o segredo certo, um 4xx que não
+seja 401. É só isso que distingue "segredo bate" de "segredo não bate", e a
+sondagem lê as duas e diz qual é o caso.
