@@ -1,0 +1,96 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+/**
+ * As funções de serviço que ENFILEIRAM notificação.
+ *
+ * Derivada à mão porque a lista é curta e muda devagar; o teste abaixo
+ * confere que ela não ficou para trás, varrendo os módulos atrás de
+ * `enfileirar(` e comparando com esta lista.
+ */
+const ENFILEIRAM = [
+  "criarSolicitacao",
+  "mudarStatus",
+  "mudarStatusDoPedido",
+  "enviarLinkDaFnrh",
+];
+
+const RAIZ_APP = join(process.cwd(), "src/app");
+const RAIZ_MODULOS = join(process.cwd(), "src/modules");
+
+function arquivos(dir: string, filtro: (n: string) => boolean): string[] {
+  const achados: string[] = [];
+  for (const nome of readdirSync(dir)) {
+    const caminho = join(dir, nome);
+    if (statSync(caminho).isDirectory()) achados.push(...arquivos(caminho, filtro));
+    else if (filtro(nome)) achados.push(caminho);
+  }
+  return achados;
+}
+
+describe("quem enfileira, entrega", () => {
+  /*
+    O defeito que este teste existe para não deixar repetir: a ação de
+    descartar um pedido enfileirava a mensagem para quem pediu e NÃO chamava
+    `entregarEmSeguida`. Os outros três caminhos chamavam. A mensagem ficou
+    parada com `tentativas: 0`, e a varredura diária — a rede de segurança —
+    estava desarmada em produção por falta de CRON_SECRET.
+
+    Nada no typecheck, no lint ou nos testes de unidade pegaria isso: é uma
+    chamada ausente, não uma chamada errada.
+  */
+  const acoes = arquivos(
+    RAIZ_APP,
+    (n) => n === "acoes.ts" || n === "route.ts",
+  ).filter((c) => !c.includes("/api/cron/"));
+
+  const queEnfileiram = acoes.filter((caminho) => {
+    const fonte = readFileSync(caminho, "utf8");
+    return ENFILEIRAM.some((fn) => new RegExp(`\\b${fn}\\b`).test(fonte));
+  });
+
+  it("há ações que enfileiram, senão o teste não está olhando nada", () => {
+    expect(queEnfileiram.length).toBeGreaterThan(0);
+  });
+
+  it.each(queEnfileiram.map((c) => c.replace(process.cwd() + "/", "")))(
+    "%s chama entregarEmSeguida",
+    (relativo) => {
+      const fonte = readFileSync(join(process.cwd(), relativo), "utf8");
+      /*
+        A CHAMADA, não a menção. Na primeira versão isto procurava só o nome,
+        e um `import` sozinho já bastava para passar — descobri ao mutar o
+        arquivo e ver o teste seguir verde com a chamada removida. Um teste
+        que passa sem o comportamento é pior que nenhum.
+      */
+      expect(fonte).toMatch(/entregarEmSeguida\s*\(/);
+    },
+  );
+
+  it("a lista de quem enfileira está completa", () => {
+    /*
+      Se alguém acrescentar `enfileirar(` numa função nova e não puser o nome
+      em ENFILEIRAM, o teste acima deixaria de cobrir o caminho novo — e
+      passaria em verde, que é o pior jeito de falhar.
+    */
+    const naoCobertas: string[] = [];
+    for (const caminho of arquivos(RAIZ_MODULOS, (n) => n.endsWith(".ts"))) {
+      if (caminho.includes("/notificacoes/") || caminho.includes(".test.")) continue;
+      const fonte = readFileSync(caminho, "utf8");
+      if (!/\benfileirar\(/.test(fonte)) continue;
+
+      // A função que contém cada chamada: a última declarada antes dela.
+      let atual = "";
+      for (const linha of fonte.split("\n")) {
+        const m = /^export (?:async )?function (\w+)/.exec(linha);
+        if (m) atual = m[1]!;
+        if (/\benfileirar\(/.test(linha) && atual && !ENFILEIRAM.includes(atual)) {
+          naoCobertas.push(`${caminho.replace(process.cwd() + "/", "")} → ${atual}`);
+        }
+      }
+    }
+    expect(naoCobertas).toEqual([]);
+  });
+});

@@ -1,3 +1,4 @@
+import { entregarEmSeguida } from "@/lib/entregar";
 import { mesmoTelefone } from "@/lib/telefone";
 import { buscarReservaPorCodigo, enviarLinkDaFnrh } from "@/modules/reservas";
 
@@ -53,6 +54,17 @@ export const POST = rota({
       ficha.reserva.id,
       { tipo: "riia", chaveId: ctx.chave.id, conversaId: ctx.conversaId ?? undefined },
     );
+
+    /*
+      A mensagem sai logo depois da resposta, e não na varredura diária.
+
+      Achado pelo teste que escrevi para o descarte de pedidos: a mesma
+      chamada faltava aqui. O link da ficha ficava na fila, e quem o esperava
+      — o hóspede, no meio de uma conversa — não recebia. O link volta na
+      resposta para a RIIA mandar na hora, o que escondia a falha: por lá
+      chegava, por e-mail não.
+    */
+    entregarEmSeguida(ctx.anfitriaoId);
 
     return {
       codigo: ficha.reserva.codigo,

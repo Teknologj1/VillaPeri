@@ -8,6 +8,7 @@ import { formatarReais } from "@/lib/dinheiro";
 import { exigirSessao } from "@/lib/sessao";
 import { formatarTelefone } from "@/lib/telefone";
 import { podeNoModulo } from "@/modules/autenticacao";
+import { notificacoesDe } from "@/modules/notificacoes";
 import {
   ROTULO_STATUS_SOLICITACAO,
   type StatusSolicitacao,
@@ -53,9 +54,23 @@ async function Conteudo({
   const q = await searchParams;
   const verTodos = (Array.isArray(q.ver) ? q.ver[0] : q.ver) === "todos";
 
-  const pedidos = await withTenant(sessao.anfitriaoId, (tx) =>
-    listarSolicitacoes(tx, !verTodos),
-  );
+  const { pedidos, avisos } = await withTenant(sessao.anfitriaoId, async (tx) => {
+    const lista = await listarSolicitacoes(tx, !verTodos);
+    /*
+      O estado do aviso que saiu (ou não saiu) de cada pedido.
+
+      Existe porque a falha era INVISÍVEL: o descarte dizia "pedido
+      descartado", a mensagem ficava parada na fila, e não havia nada na tela
+      que dissesse isso. Quem descartou foi embora achando que o hóspede
+      tinha sido avisado.
+    */
+    const porPedido = new Map<string, Awaited<ReturnType<typeof notificacoesDe>>>();
+    for (const p of lista) {
+      const ns = await notificacoesDe(tx, "solicitacao", p.id);
+      if (ns.length > 0) porPedido.set(p.id, ns);
+    }
+    return { pedidos: lista, avisos: porPedido };
+  });
 
   const podeCriar = podeNoModulo(sessao, "reservas", "lancar");
   const podeMover = podeNoModulo(sessao, "reservas", "editar");
@@ -182,6 +197,40 @@ async function Conteudo({
                 <Mover id={p.id} status="nova" texto="Reabrir" destaque />
               )}
             </div>
+
+            {(() => {
+              const ns = (avisos.get(p.id) ?? []).filter(
+                (x) => x.paraQuem === "hospede",
+              );
+              if (ns.length === 0) return null;
+
+              const enviadas = ns.filter((x) => x.status === "enviada");
+              const presas = ns.filter((x) => x.status !== "enviada");
+              const erro = presas.find((x) => x.ultimoErro)?.ultimoErro;
+
+              return (
+                <p
+                  className={`mt-3 rounded-lg px-4 py-2.5 text-sm leading-relaxed ${
+                    presas.length === 0
+                      ? "bg-mata/5 text-mata"
+                      : "border border-dourado/40 bg-dourado/10"
+                  }`}
+                >
+                  {presas.length === 0
+                    ? `Aviso entregue a quem pediu, por ${enviadas
+                        .map((x) => (x.canal === "email" ? "e-mail" : "WhatsApp"))
+                        .join(" e ")}.`
+                    : `Aviso AINDA NA FILA (${presas
+                        .map((x) => (x.canal === "email" ? "e-mail" : "WhatsApp"))
+                        .join(" e ")}). Quem pediu não recebeu.`}
+                  {erro && (
+                    <span className="mt-1 block text-xs text-tinta-suave">
+                      {erro}
+                    </span>
+                  )}
+                </p>
+              );
+            })()}
 
             {podeMover &&
               (p.status === "nova" || p.status === "respondida") && (
