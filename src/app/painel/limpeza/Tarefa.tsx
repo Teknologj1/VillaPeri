@@ -26,6 +26,7 @@ export function Tarefa({
   data,
   tipo,
   pessoas,
+  kit,
   concluidaEm,
   concluidaPor,
   observacao,
@@ -36,6 +37,13 @@ export function Tarefa({
   data: string;
   tipo: string;
   pessoas: number | null;
+  /**
+   * O que levar, já em texto, calculado no servidor a partir das camas de
+   * cada quarto. Chega pronto porque a composição dos dois módulos é da
+   * PÁGINA: `limpeza` não importa `enxoval`, para os dois seguirem
+   * independentes.
+   */
+  kit: { destino: string; texto: string }[] | null;
   concluidaEm: string | null;
   concluidaPor: string | null;
   observacao: string | null;
@@ -84,6 +92,17 @@ export function Tarefa({
         <p className="mt-1.5 text-sm leading-relaxed text-tinta-suave">
           {r.o_que}
         </p>
+      )}
+
+      {kit && kit.length > 0 && (
+        <ul className="mt-3 space-y-1.5 rounded-lg border border-borda bg-creme px-4 py-3">
+          {kit.map((k) => (
+            <li key={k.destino} className="text-sm leading-relaxed">
+              <span className="font-medium">{k.destino}</span>
+              <span className="text-tinta-suave"> · {k.texto}</span>
+            </li>
+          ))}
+        </ul>
       )}
 
       {observacao && (

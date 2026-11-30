@@ -7,6 +7,13 @@ import { env } from "@/env";
 import { formatarNoite, hojeNaPropriedade, somarDias } from "@/lib/data";
 import { exigirSessao } from "@/lib/sessao";
 import { podeNoModulo } from "@/modules/autenticacao";
+import {
+  comoCamas,
+  kitDeToalhas,
+  kitEmTexto,
+  quartosDaUnidade,
+  trocaCompleta,
+} from "@/modules/enxoval";
 import { trabalhoDoDia } from "@/modules/limpeza";
 
 import { SemAcesso } from "../_componentes/SemAcesso";
@@ -38,14 +45,65 @@ async function Conteudo() {
   const hoje = hojeNaPropriedade(env.TZ_PROPRIEDADE);
   const podeEditar = podeNoModulo(sessao, "limpeza", "editar");
 
-  const dias = await withTenant(sessao.anfitriaoId, async (tx) => {
-    const resultado = [];
-    for (let i = 0; i < DIAS; i += 1) {
-      const dia = somarDias(hoje, i);
-      resultado.push({ dia, tarefas: await trabalhoDoDia(tx, dia) });
+  const { dias, camasPorUnidade } = await withTenant(
+    sessao.anfitriaoId,
+    async (tx) => {
+      const resultado = [];
+      for (let i = 0; i < DIAS; i += 1) {
+        const dia = somarDias(hoje, i);
+        resultado.push({ dia, tarefas: await trabalhoDoDia(tx, dia) });
+      }
+
+      /*
+        As camas de cada unidade, para o kit de enxoval sair junto com a
+        tarefa. Carregadas uma vez, e não por tarefa: o mesmo dia tem saída e
+        chegada na mesma casa.
+
+        A composição dos dois módulos é da PÁGINA. `limpeza` não importa
+        `enxoval` nem o contrário — são independentes, e quem junta é quem
+        desenha a tela.
+      */
+      const unidades = new Set(
+        resultado.flatMap((d) => d.tarefas.map((t) => t.unidadeId)),
+      );
+      const camas = new Map<string, ReturnType<typeof comoCamas>>();
+      for (const id of unidades) {
+        camas.set(id, comoCamas(await quartosDaUnidade(tx, id)));
+      }
+
+      return { dias: resultado, camasPorUnidade: camas };
+    },
+  );
+
+  /**
+   * O que levar, por tarefa.
+   *
+   * A regra vem da operação: as CAMAS aparecem na saída, que é quando se
+   * desmonta e remonta, e as TOALHAS na chegada, dimensionadas por quem
+   * chega — e não por quem saiu. Num dia de saída e chegada na mesma casa, a
+   * governança vê as duas listas, cada uma na sua tarefa.
+   */
+  function kitDaTarefa(
+    unidadeId: string,
+    tipo: string,
+    pessoas: number | null,
+  ): { destino: string; texto: string }[] | null {
+    const camas = camasPorUnidade.get(unidadeId);
+    if (!camas || camas.length === 0) return null;
+
+    if (tipo === "saida") {
+      // `0` pessoas: só as camas. A toalha sai na tarefa de chegada.
+      return trocaCompleta(camas, 0).map((k) => ({
+        destino: k.destino,
+        texto: kitEmTexto(k),
+      }));
     }
-    return resultado;
-  });
+    if (tipo === "chegada" && pessoas !== null && pessoas > 0) {
+      const toalhas = kitDeToalhas(pessoas);
+      return [{ destino: toalhas.destino, texto: kitEmTexto(toalhas) }];
+    }
+    return null;
+  }
 
   const temTrabalho = dias.some((d) => d.tarefas.length > 0);
 
@@ -87,6 +145,7 @@ async function Conteudo() {
                   data={t.data}
                   tipo={t.tipo}
                   pessoas={t.pessoas}
+                  kit={kitDaTarefa(t.unidadeId, t.tipo, t.pessoas)}
                   concluidaEm={t.concluidaEm ? t.concluidaEm.toISOString() : null}
                   concluidaPor={t.concluidaPor}
                   observacao={t.observacao}
