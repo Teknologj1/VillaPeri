@@ -75,6 +75,12 @@ export const PRECOS = {
 
 export type Suite = {
   nome: string;
+  /**
+   * Como a equipe chama a suíte na rotina. O site usa o `nome`; a lista do dia
+   * da governança usa os dois, porque quem entra na casa diz "a suíte do
+   * mezanino" e não "Suíte 03".
+   */
+  apelido?: string;
   capacidade: number;
   descricao: string;
   destaques: string[];
@@ -104,12 +110,13 @@ export const SUITES: Suite[] = [
   },
   {
     nome: "Suíte 03",
-    capacidade: 4,
+    apelido: "Mezanino",
+    capacidade: 5,
     descricao:
-      "Chalé de dois andares com duas camas de casal e banheiro privativo, em pé-direito alto e escada de madeira.",
-    destaques: ["Duas camas de casal", "Dois andares", "Banheiro privativo", "TV", "Frigobar", "Ventilador de teto"],
+      "Chalé de dois andares com duas camas de casal e uma cama de solteiro no mezanino, banheiro privativo, pé-direito alto e escada de madeira.",
+    destaques: ["Duas camas de casal", "Cama de solteiro no mezanino", "Dois andares", "Banheiro privativo", "TV", "Frigobar", "Ventilador de teto"],
     camasCasal: 2,
-    camasSolteiro: 0,
+    camasSolteiro: 1,
   },
 ];
 

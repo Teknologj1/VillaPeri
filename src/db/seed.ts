@@ -395,6 +395,47 @@ async function semear() {
       nome: "Villa Peri",
     });
   }
+  const [aUnidade] = await db
+    .select()
+    .from(unidade)
+    .where(eq(unidade.tipoId, tipo.id))
+    .limit(1);
+  if (!aUnidade) throw new Error("Não foi possível criar a unidade.");
+
+  console.log("Semeando os quartos…");
+  /*
+    Os quartos saem de SUITES, que é onde as camas já estavam declaradas para
+    o site. Repetir as camas aqui criaria dois lugares para manter em
+    sincronia, e o segundo envelheceria calado.
+
+    Camas confirmadas pelo proprietário em 30/11/2026: as duas suítes térreas
+    com uma cama de casal e uma de solteiro cada, e a Suíte 03 — o chalé de
+    dois andares — com duas de casal mais uma de solteiro no mezanino.
+
+      (1+1) + (1+1) + (2+1) = 7 camas
+      3 + 3 + 5 = 11 pessoas
+
+    Fecha com a capacidade do anúncio. Daqui sai o kit de enxoval, por
+    derivação: as camas são CADASTRO, e o proprietário as corrige na tela de
+    enxoval sem ninguém mexer em arquivo nenhum.
+  */
+  for (const [i, s] of SUITES.entries()) {
+    await db
+      .insert(schema.quarto)
+      .values({
+        anfitriaoId: villaPeri.id,
+        unidadeId: aUnidade.id,
+        // Na rotina a governança diz "a suíte do mezanino", não "Suíte 03".
+        nome: s.apelido ? `${s.nome} — ${s.apelido}` : s.nome,
+        camasCasal: s.camasCasal,
+        camasSolteiro: s.camasSolteiro,
+        banheiros: 1,
+        ordem: i + 1,
+      })
+      // Idempotente, e NÃO sobrescreve: se o proprietário já corrigiu as camas
+      // na tela, rodar o seed de novo não pode desfazer a correção dele.
+      .onConflictDoNothing();
+  }
 
   console.log("Semeando os feriados nacionais…");
   const ANO = new Date().getUTCFullYear();
@@ -677,12 +718,21 @@ async function semear() {
       ` (${feriadosNovos.length} novos)`,
   );
 
+  console.log(
+    `  quartos      ${SUITES.length} suítes, ${camas} camas, ` +
+      `${capacidadeDasSuites} pessoas (o kit de enxoval é derivado daqui)`,
+  );
+
+  /*
+    As suítes têm de somar a capacidade anunciada. Até 30/11/2026 somavam 10
+    contra 11 do anúncio, e a diferença era exatamente a cama de solteiro do
+    mezanino, que faltava no cadastro. Se esta nota voltar a aparecer, é
+    porque alguém mexeu numa das duas pontas e deixou a outra atrás.
+  */
   if (capacidadeDasSuites !== tipo.capacidade) {
     console.log(
-      `\n  Nota: as suítes somam ${capacidadeDasSuites} pessoas (3 + 3 + 4) e a capacidade é\n` +
-        `  ${tipo.capacidade}. A diferença é a cama extra, confirmada pelo proprietário.\n` +
-        `  Falta saber em qual suíte ela fica — o kit de enxoval é calculado a\n` +
-        `  partir da cama montada em cada cômodo.`,
+      `\n  ATENÇÃO: as suítes em conteudo/casa.ts somam ${capacidadeDasSuites} pessoas e a\n` +
+        `  capacidade cadastrada é ${tipo.capacidade}. Uma das duas está errada.`,
     );
   }
 
