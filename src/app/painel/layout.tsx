@@ -1,30 +1,43 @@
 import Image from "next/image";
 import Link from "next/link";
+import { Suspense } from "react";
 
+import { sessaoAtual } from "@/lib/sessao";
+import { podeNoModulo } from "@/modules/autenticacao";
 import { CASA } from "@/modules/conteudo";
 
-const LINKS = [
-  { href: "/painel", texto: "Início" },
-  { href: "/painel/hoje", texto: "Hoje na casa" },
-  { href: "/painel/calendario", texto: "Calendário" },
-  { href: "/painel/reservas", texto: "Reservas" },
-  { href: "/painel/pedidos", texto: "Pedidos" },
-  { href: "/painel/hospedes", texto: "Hóspedes" },
-  { href: "/painel/limpeza", texto: "Limpeza" },
-  { href: "/painel/enxoval", texto: "Enxoval" },
-  { href: "/painel/despesas", texto: "Despesas" },
-  { href: "/painel/relatorios", texto: "Relatórios" },
-  { href: "/painel/tarifas", texto: "Tarifas" },
-  { href: "/painel/simulador", texto: "Simulador" },
-  { href: "/painel/riia", texto: "RIIA" },
-  { href: "/painel/usuarios", texto: "Usuários" },
-];
+import { Navegacao } from "./_componentes/Navegacao";
+import { GRUPOS } from "./_componentes/links";
+
+/**
+ * O menu, montado com o que ESTE perfil alcança.
+ *
+ * Lê a sessão, e por isso é dinâmico — daí o `Suspense` em volta: o cabeçalho
+ * e a marca continuam saindo no prerender, e só a lista de links espera.
+ *
+ * Filtrar aqui não substitui o portão de cada tela: as telas continuam
+ * verificando por conta própria, e é lá que a regra vale. O menu só deixa de
+ * oferecer o que a pessoa não pode abrir.
+ */
+async function MenuDoPerfil() {
+  const sessao = await sessaoAtual();
+  if (!sessao) return null;
+
+  const grupos = GRUPOS.map((g) => ({
+    ...g,
+    links: g.links.filter(
+      (l) => l.modulo === null || podeNoModulo(sessao, l.modulo, "ver"),
+    ),
+  })).filter((g) => g.links.length > 0);
+
+  return <Navegacao grupos={grupos} />;
+}
 
 export default function LayoutDoPainel({ children }: LayoutProps<"/painel">) {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="border-b border-borda bg-creme-fundo">
-        <div className="mx-auto flex max-w-5xl items-center gap-5 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 sm:px-6">
           <Link href="/painel" className="flex shrink-0 items-center gap-2">
             <Image
               src="/marca/villa-peri-selo.png"
@@ -35,18 +48,9 @@ export default function LayoutDoPainel({ children }: LayoutProps<"/painel">) {
             />
             <span className="font-display text-lg text-vinho">{CASA.nome}</span>
           </Link>
-          {/* Rola na horizontal no celular em vez de quebrar em duas linhas:
-              a recepção usa isto em pé, com uma mão. */}
-          <nav
-            aria-label="Painel"
-            className="-mx-1 flex gap-4 overflow-x-auto px-1 text-sm whitespace-nowrap text-tinta-suave"
-          >
-            {LINKS.map((l) => (
-              <Link key={l.href} href={l.href} className="hover:text-vinho">
-                {l.texto}
-              </Link>
-            ))}
-          </nav>
+          <Suspense fallback={null}>
+            <MenuDoPerfil />
+          </Suspense>
         </div>
       </header>
       <div className="flex-1">{children}</div>

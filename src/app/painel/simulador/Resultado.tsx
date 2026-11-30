@@ -6,7 +6,7 @@ import {
   buscarTipoPorSlug,
   listarTipos,
 } from "@/modules/anfitriao";
-import { exigirPermissao } from "@/modules/autenticacao";
+import { podeNoModulo } from "@/modules/autenticacao";
 import { consultarDisponibilidade } from "@/modules/calendario";
 import { SemTarifaError, orcarEstadia } from "@/modules/tarifas";
 
@@ -15,6 +15,7 @@ import {
   NoiteANoite,
   TotalDoOrcamento,
 } from "../_componentes/Orcamento";
+import { SemAcesso } from "../_componentes/SemAcesso";
 
 export type Parametros = {
   entrada: string;
@@ -34,9 +35,19 @@ function Aviso({ children }: { children: React.ReactNode }) {
 
 export async function Resultado({ p }: { p: Parametros }) {
   const sessao = await exigirSessao();
-  // Ver a tabela de tarifas é o mínimo para simular. Governança, que não vê
-  // valores, não passa daqui.
-  exigirPermissao(sessao, "tarifas", "ver");
+  /*
+    Ver a tabela de tarifas é o mínimo para simular. Governança, que não vê
+    valores, não passa daqui.
+
+    Com `exigirPermissao` isto LANÇAVA, e o painel respondia 500 com "A server
+    error occurred" e um código de digest — a pessoa não descobria que o
+    problema era permissão, e quem recebesse a reclamação também não. O dado
+    nunca vazou; o que faltava era dizer o que houve, como fazem as outras
+    onze telas.
+  */
+  if (!podeNoModulo(sessao, "tarifas", "ver")) {
+    return <SemAcesso modulo="tarifas" />;
+  }
 
   let noites: Noite[];
   try {
