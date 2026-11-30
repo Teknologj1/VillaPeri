@@ -75,6 +75,36 @@ ${d.nomeDaCasa}`,
   };
 }
 
+/**
+ * Para o hóspede: o pedido não vai seguir.
+ *
+ * Sai só quando quem descarta pede — a recusa é conversa, e o painel traz o
+ * WhatsApp ao lado do botão justamente para isso. Mas quem recebeu o aviso de
+ * que o pedido chegou merece saber que ele não vai adiante, em vez de ficar
+ * esperando uma resposta que não vem.
+ *
+ * O MOTIVO interno não entra no texto. Ele é nota da casa — "não respondeu",
+ * "achei que era teste" —, escrito para a equipe e não para quem vai ler.
+ * Mandar isso ao hóspede seria mostrar o que não era para ele ver.
+ */
+export function solicitacaoDescartadaParaHospede(d: DadosDaSolicitacao) {
+  return {
+    assunto: `Sobre seu pedido · ${d.nomeDaCasa} · ${d.codigo}`,
+    corpo: `Olá, ${d.nome}!
+
+Infelizmente não vamos conseguir atender o seu pedido para ${periodo(d)}.
+
+Código: ${d.codigo}
+
+Se quiser tentar outras datas, é só responder esta mensagem — teremos prazer
+em procurar um período que funcione.
+
+Obrigado pelo interesse na ${d.nomeDaCasa}.
+
+${d.nomeDaCasa}`,
+  };
+}
+
 /** Para o anfitrião: o que precisa para decidir, sem abrir o sistema. */
 export function solicitacaoParaAnfitriao(d: DadosDaSolicitacao) {
   const contato = [d.telefone, d.email].filter(Boolean).join(" · ") || "não informado";

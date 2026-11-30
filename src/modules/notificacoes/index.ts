@@ -34,5 +34,6 @@ export {
   reservaConfirmadaParaAnfitriao,
   reservaConfirmadaParaHospede,
   solicitacaoParaAnfitriao,
+  solicitacaoDescartadaParaHospede,
   solicitacaoParaHospede,
 } from "./textos";
