@@ -20,7 +20,9 @@ export const CASA = {
 
   capacidade: 11,
   quartos: 3,
-  camas: 6,
+  // 7 desde 30/11/2026, quando o proprietário confirmou a cama de solteiro do
+  // mezanino. Esta constante ficou para trás quando SUITES foi corrigida.
+  camas: 7,
   banheiros: 3,
 
   checkin: "14h",

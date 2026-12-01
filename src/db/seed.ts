@@ -670,6 +670,178 @@ async function semear() {
         "remarca fala com a recepção.",
       termos: ["remarcar", "mudar", "trocar", "adiar", "data", "alterar"],
     },
+    // -- A casa ------------------------------------------------------------
+    {
+      tema: "a_casa" as const,
+      titulo: "As suítes e as camas",
+      texto:
+        SUITES.map(
+          (q) =>
+            `${q.nome}${q.apelido ? ` (${q.apelido})` : ""}: ${q.descricao} ` +
+            `Acomoda ${q.capacidade} ${q.capacidade === 1 ? "pessoa" : "pessoas"}.`,
+        ).join(" ") +
+        ` No total são ${CASA.quartos} suítes, ${CASA.camas} camas e ` +
+        `${CASA.banheiros} banheiros, para até ${CASA.capacidade} hóspedes.`,
+      termos: ["suite", "quarto", "cama", "casal", "solteiro", "mezanino", "dormir"],
+    },
+    {
+      tema: "a_casa" as const,
+      titulo: "Piscina e área externa",
+      texto:
+        "Piscina privativa com aquecimento solar, quintal privado totalmente " +
+        "cercado, churrasqueira com pia e bancada, fogão caipira a lenha, " +
+        "área de jantar ao ar livre, varandas com redes, espreguiçadeiras e " +
+        "guarda-sol. A Villa é bem arborizada, o que deixa o ambiente mais " +
+        "fresco.",
+      termos: ["piscina", "aquecida", "quintal", "churrasqueira", "varanda", "rede", "area externa"],
+    },
+    {
+      tema: "a_casa" as const,
+      titulo: "A cozinha",
+      texto:
+        "Cozinha completa equipada: geladeira e frigobar, cooktop e forno " +
+        "elétrico, airfryer, grill e sanduicheira, cafeteira com coador, " +
+        "liquidificador e espremedor de laranja, panela elétrica de arroz e " +
+        "chaleira elétrica, pratos, talheres e taças de vinho, mesa de " +
+        "jantar e cooler térmico para uso dos hóspedes.",
+      termos: ["cozinha", "fogao", "geladeira", "cafeteira", "panela", "louca", "prato", "cozinhar"],
+    },
+    {
+      tema: "a_casa" as const,
+      titulo: "Conforto e clima",
+      texto:
+        "Wi-Fi e conexão Ethernet, TV de 32 polegadas, ventilador de teto, " +
+        "lareira interna, água quente e chuveiro externo. Ar-condicionado " +
+        "split na Suíte 02; as outras duas suítes têm ventilador de teto.",
+      termos: ["wifi", "internet", "tv", "ar condicionado", "ventilador", "lareira", "frio", "calor"],
+    },
+    {
+      tema: "a_casa" as const,
+      titulo: "Chegada, garagem e segurança",
+      texto:
+        "Garagem para 4 carros, sombreada, mais estacionamento gratuito na " +
+        "rua. Portão automático e casa murada, com entrada independente para " +
+        "cada suíte e extintor de incêndio. O anfitrião recebe você.",
+      termos: ["garagem", "carro", "estacionar", "vaga", "portao", "seguranca", "chegada"],
+    },
+    {
+      tema: "a_casa" as const,
+      titulo: "O que já vem na casa",
+      texto:
+        "Roupas de cama e banho são fornecidas. A casa tem máquina de lavar, " +
+        "ferro de passar e varal, e guarda-volumes para quem chega cedo ou " +
+        "sai tarde.",
+      termos: ["toalha", "lencol", "roupa de cama", "maquina de lavar", "ferro", "mala", "bagagem"],
+    },
+
+    // -- Políticas ----------------------------------------------------------
+    {
+      tema: "politica" as const,
+      titulo: "Horários de entrada e saída",
+      texto:
+        `Check-in a partir das ${CASA.checkin} e check-out até as ` +
+        `${CASA.checkout}. Quem chega mais cedo ou sai mais tarde pode deixar ` +
+        "a bagagem no guarda-volumes da casa.",
+      termos: ["checkin", "check-in", "checkout", "check-out", "horario", "chegar", "sair", "entrada"],
+    },
+    {
+      tema: "politica" as const,
+      titulo: "Mínimo de noites",
+      texto:
+        `A estadia mínima é de ${ESTADIA.minimoNoites} noites, e de ` +
+        `${ESTADIA.minimoNoitesFeriado} noites em feriados. Quando as datas ` +
+        "pedidas não alcançam o mínimo, o sistema diz qual é o mínimo daquele " +
+        "período e sugere datas próximas que cabem.",
+      termos: ["minimo", "noites", "uma noite", "final de semana", "feriado", "diaria"],
+    },
+    {
+      tema: "politica" as const,
+      titulo: "Sinal e pagamento",
+      texto:
+        `A reserva é confirmada com um sinal de ${TARIFA.sinalPontosBase / 100}% ` +
+        "do total. O saldo é pago conforme combinado com a recepção. A " +
+        "pré-reserva segura as datas por um prazo curto; passado o prazo sem " +
+        "o sinal, as noites voltam ao calendário.",
+      termos: ["sinal", "entrada", "pagamento", "pagar", "pix", "deposito", "reservar"],
+    },
+    {
+      tema: "politica" as const,
+      titulo: "Cancelamento e devolução",
+      texto:
+        `Cancelando com pelo menos ${PRECOS.diasParaCancelar} dias de ` +
+        "antecedência, a devolução é integral. Dentro desse prazo, a " +
+        "devolução segue a política de cancelamento da reserva, que o sistema " +
+        "calcula e informa antes de confirmar qualquer pedido.",
+      termos: ["cancelar", "cancelamento", "devolucao", "reembolso", "desistir", "estorno"],
+    },
+    {
+      tema: "politica" as const,
+      titulo: "Crianças",
+      texto:
+        `Crianças de ${PRECOS.idadeMinimaCrianca} a ${PRECOS.idadeMaximaCrianca} anos pagam ` +
+        `meia. Abaixo de ${PRECOS.idadeMinimaCrianca} anos é cortesia: não paga e não ` +
+        "conta como pessoa adicional.",
+      termos: ["crianca", "filho", "bebe", "menor", "idade", "meia"],
+    },
+    {
+      tema: "politica" as const,
+      titulo: "Pessoas além da ocupação base",
+      texto:
+        `O preço inclui até ${OCUPACAO_BASE} pessoas. Cada pessoa além disso ` +
+        `custa R$ ${(TARIFA.pessoaExtraCentavos / 100).toFixed(2).replace(".", ",")} ` +
+        `por noite, até o limite de ${CASA.capacidade} hóspedes.`,
+      termos: ["pessoa", "adicional", "extra", "quantas pessoas", "acompanhante", "cabe"],
+    },
+    {
+      tema: "politica" as const,
+      titulo: "Animais de estimação",
+      texto:
+        "A casa não aceita animais de estimação. Recebemos com frequência a " +
+        "visita de animais silvestres, principalmente micos, e pedimos que " +
+        "não sejam alimentados.",
+      termos: ["pet", "cachorro", "gato", "animal", "cao", "bicho"],
+    },
+
+    // -- Perguntas frequentes ----------------------------------------------
+    {
+      tema: "pergunta_frequente" as const,
+      titulo: "Dá para fazer churrasco?",
+      texto:
+        "Sim: a casa tem churrasqueira com pia e bancada, fogão caipira a " +
+        "lenha e área de jantar ao ar livre. Vale só para as pessoas da " +
+        "reserva — não é permitido churrasco ou festa com gente além da " +
+        "contratada na hospedagem.",
+      termos: ["churrasco", "churrasqueira", "grelha", "fogao caipira", "assar"],
+    },
+    {
+      tema: "pergunta_frequente" as const,
+      titulo: "A piscina é aquecida?",
+      texto:
+        "A piscina é privativa e tem aquecimento solar, então a temperatura " +
+        "acompanha o sol dos dias anteriores. Em dias seguidos de céu aberto " +
+        "ela fica bem agradável; depois de uma sequência de dias nublados ou " +
+        "frios, esfria.",
+      termos: ["piscina", "aquecida", "aquecimento", "quente", "fria", "solar"],
+    },
+    {
+      tema: "pergunta_frequente" as const,
+      titulo: "Precisa de carro?",
+      texto:
+        "Ajuda bastante. A casa fica no Jardim Santa Bárbara, a seis minutos " +
+        "de carro do Centro Histórico, e a maioria das cachoeiras está a menos " +
+        "de 30 minutos. Há garagem para 4 carros, sombreada, e estacionamento " +
+        "gratuito na rua.",
+      termos: ["carro", "uber", "taxi", "transporte", "longe", "perto", "distancia"],
+    },
+    {
+      tema: "pergunta_frequente" as const,
+      titulo: "A casa é dividida com outros hóspedes?",
+      texto:
+        "Não. A casa é locada inteira e exclusiva para uma única reserva, com " +
+        "quintal, piscina e cozinha só do seu grupo.",
+      termos: ["dividir", "compartilhar", "outros hospedes", "exclusiva", "sozinho", "privativa"],
+    },
+
     ...PIRENOPOLIS.map((item) => ({
       tema:
         item.titulo === "Como chegar"
