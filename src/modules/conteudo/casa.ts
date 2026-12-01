@@ -221,14 +221,16 @@ export const PIRENOPOLIS = [
   },
 ];
 
-/**
- * O número do WhatsApp da recepção, em formato internacional e só dígitos
- * (ex.: 5562999999999). Vem do ambiente para poder ser trocado na Vercel sem
- * mexer no código. Sem ele, os botões levam à página de contato.
- */
-export const WHATSAPP = process.env.NEXT_PUBLIC_WHATSAPP ?? "";
+/*
+  O número do WhatsApp NÃO mora mais aqui.
 
-export function linkWhatsApp(mensagem: string): string | null {
-  if (!WHATSAPP) return null;
-  return `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(mensagem)}`;
-}
+  Ele vinha de `NEXT_PUBLIC_WHATSAPP`, que o Next fixa no momento do build,
+  enquanto as notificações para o anfitrião já liam `propriedade.whatsapp_contato`
+  — o campo que o proprietário edita no painel. Duas fontes para o mesmo fato:
+  ele trocou o número no painel, o banco mudou, e o site seguiu publicando o
+  antigo até alguém reconstruir o site, sem nada na tela que denunciasse.
+
+  Agora é só o cadastro, lido por `src/lib/contato-da-casa.ts`. A variável de
+  ambiente continua servindo ao seed, como valor inicial de uma instalação
+  nova, e a nada mais.
+*/

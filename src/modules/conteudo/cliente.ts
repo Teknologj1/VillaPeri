@@ -16,8 +16,6 @@ export {
   PRECOS,
   REGRAS_DA_CASA,
   SUITES,
-  WHATSAPP,
-  linkWhatsApp,
   type GrupoComodidades,
   type Suite,
 } from "./casa";
