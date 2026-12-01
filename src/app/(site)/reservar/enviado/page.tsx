@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { CASA, linkWhatsApp } from "@/modules/conteudo";
+import { contatoDaCasa, linkDoWhatsApp } from "@/lib/contato-da-casa";
+import { CASA } from "@/modules/conteudo";
 
 export const metadata: Metadata = {
   title: "Pedido enviado",
@@ -17,7 +18,9 @@ async function Confirmacao({
   const q = await searchParams;
   const codigo = Array.isArray(q.codigo) ? q.codigo[0] : q.codigo;
 
-  const href = linkWhatsApp(
+  const { whatsapp } = await contatoDaCasa();
+  const href = linkDoWhatsApp(
+    whatsapp,
     `Olá! Acabei de enviar um pedido de reserva na ${CASA.nome}${
       codigo ? `, código ${codigo}` : ""
     }.`,

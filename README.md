@@ -94,7 +94,7 @@ não há `vercel.json` porque nada precisa ser sobrescrito.
 | `BETTER_AUTH_SECRET` | **sim** | Assina as sessões do painel. Sem ela o build falha, de propósito. Gere com `openssl rand -base64 32`. |
 | `BETTER_AUTH_URL` | sim | Domínio onde a aplicação responde. |
 | `DATABASE_URL` | para o painel | Conexão da aplicação (papel `villaperi_app`, pelo pooler). O site de vitrine não precisa; o painel sim. |
-| `NEXT_PUBLIC_WHATSAPP` | não | WhatsApp da recepção, formato internacional e só dígitos (55 + DDD + número). Sem ela, os botões levam à página de contato em vez de virar link quebrado. |
+| `NEXT_PUBLIC_WHATSAPP` | não | Valor INICIAL do WhatsApp da recepção, lido só pelo seed de uma instalação nova (55 + DDD + número, só dígitos). Depois disso quem manda é o cadastro: o proprietário troca o número no painel, em Tarifas → condições da casa, e o site publica o novo na próxima visita. Sem número cadastrado, os botões levam à página de contato em vez de virar link quebrado. |
 | `NEXT_PUBLIC_URL_SITE` | não | Endereço final do site, para a prévia com foto ao compartilhar no WhatsApp e no Instagram. |
 
 ## Painel

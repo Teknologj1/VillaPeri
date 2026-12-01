@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 
-import { CASA, WHATSAPP, caminhoFoto, fotosDaCategoria } from "@/modules/conteudo";
+import { contatoDaCasa } from "@/lib/contato-da-casa";
+import { CASA, caminhoFoto, fotosDaCategoria } from "@/modules/conteudo";
 
 import { BotaoWhatsApp } from "../_componentes/BotaoWhatsApp";
 
@@ -13,7 +14,9 @@ export const metadata: Metadata = {
 
 const [FACHADA] = fotosDaCategoria("fachada");
 
-export default function Contato() {
+export default async function Contato() {
+  const { whatsapp } = await contatoDaCasa();
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
       <div className="grid gap-12 lg:grid-cols-2 lg:items-center">
@@ -28,20 +31,19 @@ export default function Contato() {
             <BotaoWhatsApp
               mensagem={`Olá! Vi o site da ${CASA.nome} e gostaria de consultar disponibilidade e valores.`}
             >
-              {WHATSAPP ? "Falar no WhatsApp" : "WhatsApp"}
+              {whatsapp ? "Falar no WhatsApp" : "WhatsApp"}
             </BotaoWhatsApp>
           </div>
 
-          {!WHATSAPP && (
+          {!whatsapp && (
             /*
               Enquanto o número não está configurado, o site diz isso em vez de
               oferecer um botão que não leva a lugar nenhum. Some sozinho
-              quando NEXT_PUBLIC_WHATSAPP for definido.
+              quando o número for cadastrado no painel.
             */
             <p className="mt-4 rounded-lg border border-borda bg-creme-fundo p-4 text-sm text-tinta-suave">
-              O número de WhatsApp ainda não foi configurado neste site. Defina
-              a variável <code className="font-mono">NEXT_PUBLIC_WHATSAPP</code>{" "}
-              com o número em formato internacional, só dígitos.
+              O número de WhatsApp ainda não foi cadastrado. Quem cadastra é o
+              proprietário, no painel, em Tarifas → condições da casa.
             </p>
           )}
 

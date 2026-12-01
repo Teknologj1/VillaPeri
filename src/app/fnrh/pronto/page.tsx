@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 
-import { CASA, WHATSAPP } from "@/modules/conteudo";
+import { contatoDaCasa, linkDoWhatsApp } from "@/lib/contato-da-casa";
+import { CASA } from "@/modules/conteudo";
 
 export const metadata: Metadata = {
   title: "Ficha enviada",
@@ -27,7 +28,13 @@ export const metadata: Metadata = {
  * com razão: uma página "estática" que muda conforme o ambiente não é
  * estática.
  */
-export default function Pronto() {
+export default async function Pronto() {
+  const { whatsapp } = await contatoDaCasa();
+  const href = linkDoWhatsApp(
+    whatsapp,
+    `Olá! Acabei de enviar a ficha de registro na ${CASA.nome}.`,
+  );
+
   return (
     <div className="min-h-screen bg-creme">
       <main className="mx-auto max-w-2xl px-4 py-20 sm:px-6">
@@ -50,9 +57,9 @@ export default function Pronto() {
         </p>
 
         <div className="mt-10 flex flex-wrap gap-4">
-          {WHATSAPP && (
+          {href && (
             <a
-              href={`https://wa.me/${WHATSAPP}`}
+              href={href}
               className="rounded-full bg-vinho px-7 py-3 font-medium text-creme transition-colors hover:bg-vinho-escuro"
             >
               Falar com a gente

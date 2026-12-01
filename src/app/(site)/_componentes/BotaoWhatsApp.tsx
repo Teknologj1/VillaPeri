@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { linkWhatsApp } from "@/modules/conteudo";
+import { contatoDaCasa, linkDoWhatsApp } from "@/lib/contato-da-casa";
 
 type Props = {
   mensagem: string;
@@ -12,17 +12,20 @@ type Props = {
 /**
  * Leva a conversa ao WhatsApp com a mensagem pronta.
  *
- * Sem número configurado (`NEXT_PUBLIC_WHATSAPP`), cai na página de contato em
- * vez de virar um link quebrado: o site precisa publicar antes de o número
- * existir, e um botão que não leva a lugar nenhum é pior que um desvio.
+ * O número vem do CADASTRO, e não de variável de ambiente: trocá-lo no painel
+ * vale na próxima visita, sem reconstruir o site. Sem número cadastrado, cai
+ * na página de contato em vez de virar um link quebrado — a casa publica antes
+ * de o número existir, e um botão que não leva a lugar nenhum é pior que um
+ * desvio.
  */
-export function BotaoWhatsApp({
+export async function BotaoWhatsApp({
   mensagem,
   children,
   variante = "primario",
   className = "",
 }: Props) {
-  const href = linkWhatsApp(mensagem) ?? "/contato";
+  const { whatsapp } = await contatoDaCasa();
+  const href = linkDoWhatsApp(whatsapp, mensagem) ?? "/contato";
   const externo = href.startsWith("http");
 
   const base =

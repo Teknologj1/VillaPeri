@@ -1,9 +1,10 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 
 import { withTenant } from "@/db/tenant";
+import { ETIQUETA_CONTATO } from "@/lib/contato-da-casa";
 import { centavosDeTexto } from "@/lib/dinheiro";
 import { exigirSessao } from "@/lib/sessao";
 import { atualizarPropriedade } from "@/modules/anfitriao";
@@ -151,6 +152,18 @@ export async function salvarCondicoesDaCasa(
 
   revalidatePath("/painel/tarifas");
   revalidatePath("/painel/simulador");
+  /*
+    O site publica o WhatsApp e o e-mail daqui, por cache de vida longa. Sem
+    esta invalidação, trocar o número no painel mudaria o banco e o site
+    seguiria mostrando o antigo — que foi exatamente o que aconteceu quando o
+    número vinha de variável de ambiente.
+
+    `updateTag` e não `revalidateTag`: a documentação da versão instalada diz
+    que em Server Action é esta a função, porque expira na hora em vez de
+    servir o valor velho enquanto revalida. Quem acabou de trocar o número
+    quer abrir o site e ver o número novo, não o antigo por mais um tempo.
+  */
+  updateTag(ETIQUETA_CONTATO);
   return {
     aviso:
       "Condições salvas. Reserva já fechada não muda — o orçamento dela é " +
