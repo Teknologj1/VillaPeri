@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { withTenant } from "@/db/tenant";
+import { entregarEmSeguida } from "@/lib/entregar";
 import { exigirSessao } from "@/lib/sessao";
 import { podeNoModulo } from "@/modules/autenticacao";
 import {
@@ -65,6 +66,16 @@ export async function mover(
     if (erro instanceof Error) return { erro: erro.message };
     throw erro;
   }
+
+  /*
+    Esvazia a fila logo depois de responder.
+
+    Esquecer esta linha foi o defeito: o descarte enfileirava a mensagem para
+    quem pediu e ninguém a drenava, então ela ficava parada com `tentativas: 0`
+    até a varredura diária — que, por cima, estava desarmada em produção. Os
+    outros três caminhos que escrevem notificação já chamavam isto.
+  */
+  entregarEmSeguida(sessao.anfitriaoId);
 
   revalidatePath("/painel/pedidos");
   revalidatePath("/painel");
