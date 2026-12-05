@@ -31,6 +31,7 @@ import { Etiqueta, EtiquetaFnrh } from "../../_componentes/Etiqueta";
 import { SemAcesso } from "../../_componentes/SemAcesso";
 import {
   AcoesDaFnrh,
+  ApagarReserva,
   BotoesDeStatus,
   FormularioDePagamento,
   Variacoes,
@@ -529,6 +530,16 @@ export async function Ficha({ codigo }: { codigo: string }) {
 
       <Secao titulo="O que fazer agora">
         <BotoesDeStatus codigo={r.codigo} destinos={destinosDe(status)} />
+
+        {/* Só para quem administra o sistema — hoje, o Proprietário. */}
+        {podeNoModulo(sessao, "usuarios", "editar") && (
+          <ApagarReserva
+            codigo={r.codigo}
+            status={status}
+            pagamentos={ficha.pagamentos.length}
+            pagoCentavos={ficha.pagoCentavos}
+          />
+        )}
 
         {podeNoModulo(sessao, "reservas", "editar") &&
           seguraNoites(status) &&

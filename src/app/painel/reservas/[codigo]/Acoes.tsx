@@ -8,6 +8,7 @@ import {
   type EstadoDaAcao,
   acaoDaFnrh,
   lancarPagamento,
+  apagarReservaDeEngano,
   mudarStatusDaReserva,
   registrarSaidaAntecipada,
   remarcarReserva,
@@ -485,6 +486,113 @@ export function Variacoes({
           </button>
         </form>
       )}
+    </details>
+  );
+}
+
+/**
+ * Apagar uma reserva lançada por engano.
+ *
+ * Separado dos botões de status de propósito. Cancelar é fato do negócio: a
+ * reserva fica no histórico contando o que houve, e a política calcula a
+ * devolução. Apagar é para o que nunca foi reserva — teste, clique errado,
+ * duplicata — e não deixa rastro além da auditoria.
+ *
+ * Fica aqui porque `concluida` e `cancelada` não têm transição de saída: uma
+ * reserva levada até o fim do fluxo ficava presa segurando noites, e o painel
+ * não oferecia nada que a tirasse de lá.
+ */
+export function ApagarReserva({
+  codigo,
+  status,
+  pagamentos,
+  pagoCentavos,
+}: {
+  codigo: string;
+  status: StatusReserva;
+  /** Quantos pagamentos a reserva tem: a caixa só aparece se houver. */
+  pagamentos: number;
+  pagoCentavos: number;
+}) {
+  const [estado, agir, pendente] = useActionState<EstadoDaAcao, FormData>(
+    apagarReservaDeEngano,
+    null,
+  );
+
+  return (
+    <details className="mt-8 rounded-xl border border-borda bg-creme-fundo px-5 py-4">
+      <summary className="cursor-pointer text-sm font-medium">
+        Apagar esta reserva
+      </summary>
+
+      <p className="mt-3 max-w-prose text-sm leading-relaxed text-tinta-suave">
+        Para reserva de <strong>teste</strong> ou lançada{" "}
+        <strong>por engano</strong>. Some do calendário, das reservas e dos
+        relatórios; a decisão de apagar fica na auditoria, com o motivo.
+        {status === "concluida" || status === "cancelada"
+          ? " Esta reserva está num estado final, então é o único jeito de liberar as noites dela."
+          : " Se a reserva foi de verdade e não vai acontecer, cancele em vez de apagar: o cancelamento calcula a devolução e mantém o histórico."}
+      </p>
+
+      {estado?.erro && (
+        <p
+          role="alert"
+          className="mt-4 rounded-lg border border-vinho/30 bg-vinho/5 px-4 py-3 text-sm text-vinho"
+        >
+          {estado.erro}
+        </p>
+      )}
+
+      <form action={agir} className="mt-4">
+        <input type="hidden" name="codigo" value={codigo} />
+        <div>
+          <label htmlFor="motivo-apagar" className="block text-sm font-medium">
+            Por que está apagando?
+          </label>
+          <input
+            id="motivo-apagar"
+            name="motivo"
+            required
+            minLength={3}
+            maxLength={500}
+            placeholder="reserva de teste, duplicata, lancei no hóspede errado…"
+            className={CAMPO}
+          />
+        </div>
+        {pagamentos > 0 && (
+          /*
+            O custo à vista ANTES do clique. Dinheiro que entrou sai do caixa
+            junto com a reserva, e o fechamento do mês muda — quem apaga tem
+            de ver isso escrito, não descobrir no relatório.
+          */
+          <label className="mt-4 flex cursor-pointer items-start gap-2 text-sm">
+            <input type="checkbox" name="pagamentos" required className="mt-0.5" />
+            <span>
+              Apagar também{" "}
+              <strong className="font-medium">
+                {pagamentos}{" "}
+                {pagamentos === 1 ? "pagamento" : "pagamentos"} de{" "}
+                {(pagoCentavos / 100).toLocaleString("pt-BR", {
+                  style: "currency",
+                  currency: "BRL",
+                })}
+              </strong>
+              <span className="block text-xs text-tinta-suave">
+                esse valor sai do caixa e o fechamento do mês muda. A auditoria
+                guarda o quanto era.
+              </span>
+            </span>
+          </label>
+        )}
+
+        <button
+          type="submit"
+          disabled={pendente}
+          className={`${BOTAO} mt-4 border border-vinho text-vinho hover:bg-vinho/5`}
+        >
+          {pendente ? "Apagando…" : "Apagar a reserva"}
+        </button>
+      </form>
     </details>
   );
 }

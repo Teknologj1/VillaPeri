@@ -20,6 +20,7 @@ export {
   type FiltroDeDespesas,
   type FormaDePagamento,
   type TotalPorCategoria,
+  desvincularDaReserva,
   despesasDaReserva,
   editarDespesa,
   lancarDespesa,

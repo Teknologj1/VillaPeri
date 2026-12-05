@@ -69,6 +69,7 @@ export {
   NoiteIndisponivelError,
   contarSolicitacoesRecentes,
   type MudancaDoPedido,
+  apagarReserva,
   criarReserva,
   mudarStatusDoPedido,
   criarSolicitacao,

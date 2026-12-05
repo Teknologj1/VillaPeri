@@ -282,3 +282,25 @@ export async function despesasDaReserva(
     totalCentavos: linhas.reduce((s, d) => s + d.valorCentavos, 0),
   };
 }
+
+/**
+ * Tira o vínculo das despesas com uma reserva que vai ser apagada.
+ *
+ * A despesa NÃO some junto: é dinheiro que a casa gastou, e existe mesmo que
+ * a reserva não devesse existir. Apagá-la junto mexeria no fechamento do mês
+ * de quem nada tem a ver com o engano.
+ */
+export async function desvincularDaReserva(
+  tx: Tx,
+  anfitriaoId: string,
+  reservaId: string,
+): Promise<number> {
+  const soltas = await tx
+    .update(despesa)
+    .set({ reservaId: null, atualizadoEm: new Date() })
+    .where(
+      and(eq(despesa.anfitriaoId, anfitriaoId), eq(despesa.reservaId, reservaId)),
+    )
+    .returning({ id: despesa.id });
+  return soltas.length;
+}

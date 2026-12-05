@@ -16,9 +16,18 @@ import {
   solicitacaoParaAnfitriao,
   solicitacaoParaHospede,
 } from "@/modules/notificacoes";
+import { desvincularDaReserva as desvincularDespesasDaReserva } from "@/modules/despesas";
+import { desvincularConversasDaReserva } from "@/modules/riia";
 import { buscarPoliticaPadrao, orcarEstadia } from "@/modules/tarifas";
 
-import { hospede, pagamento, reserva, solicitacao } from "./schema";
+import {
+  acompanhante,
+  hospede,
+  pagamento,
+  reserva,
+  reservaExtra,
+  solicitacao,
+} from "./schema";
 import {
   notaDaCasa,
   type StatusReserva,
@@ -780,4 +789,141 @@ export async function mudarStatusDoPedido(
   });
 
   return depois!;
+}
+
+/**
+ * Apaga uma reserva lançada por engano.
+ *
+ * Não é cancelamento. Cancelar é um fato do negócio: o hóspede desistiu, a
+ * política calcula a devolução, e a reserva fica no histórico contando o que
+ * houve. Apagar é para o que NUNCA foi reserva — um teste, um clique errado,
+ * uma duplicata. Engano não é histórico, e uma linha de engano no calendário
+ * segura uma data que a casa poderia vender.
+ *
+ * É a mesma regra que já vale para despesa: "lançada por engano é engano, não
+ * histórico: a linha some do relatório. O que não some é a decisão de
+ * apagá-la."
+ *
+ * Existe porque `concluida` e `cancelada` são estados finais, sem transição
+ * de saída: uma reserva de teste levada até o fim do fluxo ficava presa,
+ * segurando noites, sem nada no painel que a tirasse de lá.
+ *
+ * RECUSA quando há pagamento. Dinheiro que se moveu não é engano: apagar
+ * apagaria o lançamento do caixa junto, e o fechamento do mês passaria a
+ * mentir. Para esses casos existe o cancelamento, que calcula a devolução.
+ */
+export async function apagarReserva(
+  tx: Tx,
+  anfitriaoId: string,
+  reservaId: string,
+  motivo: string,
+  autor: Autor,
+  opcoes: { apagarPagamentos?: boolean } = {},
+): Promise<{
+  codigo: string;
+  noitesLiberadas: number;
+  pagamentosApagados: number;
+  centavosApagados: number;
+}> {
+  const [alvo] = await tx
+    .select()
+    .from(reserva)
+    .where(and(eq(reserva.anfitriaoId, anfitriaoId), eq(reserva.id, reservaId)))
+    .limit(1);
+  if (!alvo) throw new Error("Reserva não encontrada.");
+
+  const texto = motivo.trim();
+  if (texto.length < 3) {
+    throw new Error("Diga por que está apagando. Fica na auditoria.");
+  }
+
+  /*
+    Pagamento é a trava, não o impedimento.
+
+    Dinheiro que entrou não costuma ser engano: apagar tira o lançamento do
+    caixa junto, e o fechamento do mês passa a mostrar menos receita do que
+    mostrava. Por isso a recusa é o padrão.
+
+    Mas recusar e pronto construiria outro beco sem saída — que é justamente o
+    problema que esta função veio resolver. Uma reserva de TESTE tem pagamento
+    de teste, e quem é dono da casa tem de conseguir limpá-la. Então quem
+    chama pode insistir, e aí o painel mostra quanto sai do caixa ANTES de
+    apagar, e a auditoria guarda o valor.
+  */
+  const lancados = await tx
+    .select({ valorCentavos: pagamento.valorCentavos })
+    .from(pagamento)
+    .where(eq(pagamento.reservaId, reservaId));
+  const quantos = lancados.length;
+  const centavos = lancados.reduce((soma, p) => soma + p.valorCentavos, 0);
+
+  if (quantos > 0 && !opcoes.apagarPagamentos) {
+    throw new Error(
+      `Esta reserva tem ${quantos} ${quantos === 1 ? "pagamento lançado" : "pagamentos lançados"}, ` +
+        `somando ${(centavos / 100).toFixed(2).replace(".", ",")} reais. ` +
+        "Apagar tira esse valor do caixa e muda o fechamento do mês. Se a " +
+        "reserva foi de verdade, use o cancelamento, que calcula a devolução. " +
+        "Se foi teste, confirme que quer apagar os pagamentos junto.",
+    );
+  }
+
+  /*
+    A auditoria vem primeiro por leitura, não por necessidade: tudo aqui roda
+    numa transação só, e `alvo` já está em memória, então registrar depois do
+    delete daria no mesmo. Mutei para conferir, e o teste não acusou — o
+    comentário anterior dizia que a linha não existiria mais para ser lida, e
+    isso era falso.
+  */
+  await auditar(tx, {
+    anfitriaoId,
+    entidade: "reserva",
+    entidadeId: reservaId,
+    acao: "apagou",
+    autor,
+    valorAntes: {
+      codigo: alvo.codigo,
+      status: alvo.status,
+      entrada: alvo.entrada,
+      saida: alvo.saida,
+      totalCentavos: alvo.totalCentavos,
+    },
+    valorDepois: {
+      motivo: texto,
+      ...(quantos > 0
+        ? { pagamentosApagados: quantos, centavosApagados: centavos }
+        : {}),
+    },
+  });
+
+  const noites = await liberarNoitesPorOrigem(tx, "reserva", reservaId);
+
+  /*
+    Despesa e conversa PERDEM O VÍNCULO em vez de sumir.
+
+    A despesa é dinheiro que a casa gastou — existe mesmo que a reserva não
+    devesse existir, e apagá-la junto mexeria no fechamento do mês de quem
+    nada tem a ver com o engano. A conversa é registro do que a RIIA falou
+    com alguém, e isso aconteceu.
+
+    Pelas portas dos módulos, e não pelas tabelas: `despesa` é do módulo
+    Despesas e `conversa` é do módulo RIIA, e a regra de fronteira proíbe ler
+    o schema de outro módulo daqui.
+  */
+  await desvincularDespesasDaReserva(tx, anfitriaoId, reservaId);
+  await desvincularConversasDaReserva(tx, anfitriaoId, reservaId);
+
+  // Estas são do próprio módulo e só existem por causa da reserva.
+  if (quantos > 0) {
+    await tx.delete(pagamento).where(eq(pagamento.reservaId, reservaId));
+  }
+  await tx.delete(acompanhante).where(eq(acompanhante.reservaId, reservaId));
+  await tx.delete(reservaExtra).where(eq(reservaExtra.reservaId, reservaId));
+  await tx.delete(reserva).where(eq(reserva.id, reservaId));
+
+  return {
+    codigo: alvo.codigo,
+    noitesLiberadas: noites,
+    pagamentosApagados: quantos,
+    centavosApagados: centavos,
+  };
 }
