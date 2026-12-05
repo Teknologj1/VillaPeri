@@ -300,20 +300,53 @@ describe("escopo e nível", () => {
     expect(corpo.erro.dados.nivelDaConta).toBe(1);
   });
 
-  it("a recusa também é registrada na trilha", async () => {
+  it("a recusa por escopo VIRA linha na trilha", async () => {
+    /*
+      Esta decisão foi revertida, e vale dizer por quê.
+
+      Antes a recusa não era registrada, de propósito: registrar custa uma
+      transação por chamada negada, inclusive as de alguém testando a chave.
+      O raciocínio pesava esse custo contra um benefício que subestimou.
+
+      A operação real mostrou o outro lado. Numa conversa de verdade a
+      secretária não consultou o calendário, e não havia como saber se a
+      ferramenta não estava ligada no parceiro ou se estava sendo chamada com
+      parâmetro errado — porque a chamada rejeitada não deixava rastro. A
+      ferramenta que falha era exatamente a invisível.
+
+      Uma transação por recusa é barata perto de não conseguir responder isso.
+    */
     await criarPreReserva(
       pedido("/pre-reservas", PRE_RESERVA, { chave: chaveNivel1 }),
     );
-    // A tentativa negada é o registro mais útil que existe: é por ele que se
-    // descobre que a RIIA está pedindo algo que o nível não permite.
     const acoes = await dbOwner
       .select()
       .from(acaoRiia)
       .where(eq(acaoRiia.anfitriaoId, anfitriaoId));
-    // A negativa acontece antes de abrir transação, então não vira linha —
-    // e isso é uma escolha: registrar exigiria abrir transação para toda
-    // chamada recusada, inclusive as de uma chave que alguém está testando.
-    expect(acoes.filter((a) => a.statusHttp === 403)).toHaveLength(0);
+    const negadas = acoes.filter((a) => a.statusHttp === 403);
+    expect(negadas).toHaveLength(1);
+    expect(negadas[0]?.resultado).toMatchObject({ codigo: "sem_escopo" });
+  });
+
+  it("a recusa por PARÂMETRO INVÁLIDO guarda o que veio e o que faltou", async () => {
+    /*
+      A mais valiosa das recusas. É ela que transforma "a secretária não
+      consulta o calendário" numa frase que se manda ao parceiro: qual campo,
+      que valor veio, e por que não serviu.
+    */
+    const r = await disponibilidade(
+      pedido("/disponibilidade", { entrada: "31/12/2026", adultos: 3 }),
+    );
+    expect(r.status).toBe(422);
+
+    const [recusa] = await dbOwner
+      .select()
+      .from(acaoRiia)
+      .where(eq(acaoRiia.statusHttp, 422));
+    expect(recusa?.ferramenta).toBe("buscar_disponibilidade");
+    // O que a RIIA mandou, para conferir o formato da data.
+    expect(recusa?.parametros).toMatchObject({ entrada: "31/12/2026" });
+    expect(recusa?.resultado).toMatchObject({ codigo: "entrada_invalida" });
   });
 });
 

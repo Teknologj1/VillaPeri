@@ -1,13 +1,19 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { withTenant } from "@/db/tenant";
 import { env } from "@/env";
-import { formatarInstante } from "@/lib/data";
+import { diasAtras, formatarInstante } from "@/lib/data";
 import { exigirSessao } from "@/lib/sessao";
 import { formatarTelefone } from "@/lib/telefone";
 import { podeNoModulo } from "@/modules/autenticacao";
-import { NIVEIS, listarChaves, transferenciasAbertas } from "@/modules/riia";
+import {
+  NIVEIS,
+  listarChaves,
+  transferenciasAbertas,
+  usoDasFerramentas,
+} from "@/modules/riia";
 
 import { SemAcesso } from "../_componentes/SemAcesso";
 import { BotaoAssumir, BotaoRevogar, NovaChave } from "./Formularios";
@@ -27,13 +33,75 @@ async function Conteudo() {
   // dia. Quem atende vê a fila sem ver as credenciais.
   const veChaves = podeNoModulo(sessao, "usuarios", "editar");
 
-  const { chaves, fila } = await withTenant(sessao.anfitriaoId, async (tx) => ({
-    chaves: veChaves ? await listarChaves(tx) : [],
-    fila: await transferenciasAbertas(tx),
-  }));
+  /*
+    Sete dias: o bastante para ver um padrão, curto o bastante para o que
+    aparecer ser o comportamento de agora.
+
+    `connection()` antes de ler o relógio, como manda a regra de Cache
+    Components: sem ele o prerender congelaria a janela no momento do build, e
+    a tela mostraria "os 7 dias" contados a partir do deploy.
+  */
+  await connection();
+  const desde = diasAtras(7);
+
+  const { chaves, fila, uso } = await withTenant(
+    sessao.anfitriaoId,
+    async (tx) => ({
+      chaves: veChaves ? await listarChaves(tx) : [],
+      fila: await transferenciasAbertas(tx),
+      uso: await usoDasFerramentas(tx, desde),
+    }),
+  );
 
   return (
     <>
+      {/* O que a secretária está REALMENTE chamando.
+
+          Antes isto só se via consultando o banco à mão. Quando ela deixou de
+          consultar o calendário numa conversa real, a pergunta "ela chamou?"
+          não tinha resposta no painel — e a chamada recusada nem rastro
+          deixava. */}
+      <section className="mt-10">
+        <h2 className="font-display text-2xl">O que a RIIA fez nos 7 dias</h2>
+
+        {uso.length === 0 ? (
+          <p className="mt-4 rounded-xl border border-borda bg-creme-fundo px-5 py-4 text-tinta-suave">
+            Nenhuma chamada nos últimos sete dias. Se a secretária está
+            conversando com hóspedes mesmo assim, ela não está usando a nossa
+            API — está respondendo por conta própria.
+          </p>
+        ) : (
+          <ul className="mt-5 divide-y divide-borda rounded-xl border border-borda px-5">
+            {uso.map((u) => (
+              <li key={u.ferramenta} className="py-3 text-sm">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <span className="font-mono text-xs">{u.ferramenta}</span>
+                  <span className="tabular-nums">
+                    {u.chamadas} {u.chamadas === 1 ? "chamada" : "chamadas"}
+                    {u.recusadas > 0 && (
+                      <span className="ml-2 rounded-full bg-vinho/10 px-2 py-0.5 text-xs text-vinho">
+                        {u.recusadas} recusada{u.recusadas === 1 ? "" : "s"}
+                      </span>
+                    )}
+                  </span>
+                </div>
+                {u.ultimoProblema != null && (
+                  <p className="mt-1 font-mono text-xs break-all text-tinta-suave">
+                    {JSON.stringify(u.ultimoProblema)}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <p className="mt-4 max-w-prose text-sm leading-relaxed text-tinta-suave">
+          Uma ferramenta que não aparece aqui não está sendo chamada. Uma que
+          aparece só com recusas está sendo chamada errado, e o motivo está na
+          linha — é o que se manda ao parceiro para corrigir.
+        </p>
+      </section>
+
       <section className="mt-12">
         <h2 className="font-display text-2xl">
           Atendimentos passados à recepção

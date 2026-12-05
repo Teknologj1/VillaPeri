@@ -50,6 +50,45 @@ export function erro(
   return NextResponse.json({ erro: { codigo, mensagem, dados } }, { status });
 }
 
+/**
+ * Grava uma chamada RECUSADA antes de chegar ao trabalho.
+ *
+ * Existe porque a recusa era invisível: escopo negado, limite estourado,
+ * corpo inválido e parâmetro fora do formato devolviam a resposta e voltavam
+ * sem passar por `registrarAcao`. Resultado: a ferramenta que a RIIA estava
+ * chamando ERRADO era exatamente a que não aparecia em lugar nenhum, e não
+ * havia como distinguir "nunca chamaram" de "chamam e sempre falha".
+ *
+ * Descobri isso tentando explicar por que a secretária não consultou o
+ * calendário numa conversa real. Com o registro, a resposta leva um dia em
+ * vez de um palpite.
+ *
+ * Não propaga erro: um problema ao registrar não pode transformar um 422
+ * honesto num 500.
+ */
+async function registrarRecusa(
+  chave: ChaveReconhecida,
+  ferramenta: Ferramenta,
+  statusHttp: number,
+  parametros: unknown,
+  motivo: Record<string, unknown>,
+): Promise<void> {
+  try {
+    await withTenant(chave.anfitriaoId, (tx) =>
+      registrarAcao(tx, chave.anfitriaoId, {
+        chaveApiId: chave.id,
+        conversaId: null,
+        ferramenta,
+        parametros: parametros ?? null,
+        resultado: motivo,
+        statusHttp,
+      }),
+    );
+  } catch (e) {
+    console.error("[api/v1] não consegui registrar a recusa:", e);
+  }
+}
+
 export type ContextoDaChamada = {
   chave: ChaveReconhecida;
   anfitriaoId: string;
@@ -101,12 +140,15 @@ export function rota<E>(opcoes: Opcoes<E>) {
     if (!podeUsar(chave, opcoes.ferramenta)) {
       // Diz QUAL das duas trancas fechou — escopo da chave ou nível da conta —
       // porque a correção é em lugares diferentes.
-      return erro(
-        403,
-        "sem_escopo",
-        motivoDaNegativa(chave, opcoes.ferramenta),
-        { ferramenta: opcoes.ferramenta, nivelDaConta: chave.nivelAutonomia },
-      );
+      const mensagem = motivoDaNegativa(chave, opcoes.ferramenta);
+      await registrarRecusa(chave, opcoes.ferramenta, 403, null, {
+        codigo: "sem_escopo",
+        mensagem,
+      });
+      return erro(403, "sem_escopo", mensagem, {
+        ferramenta: opcoes.ferramenta,
+        nivelDaConta: chave.nivelAutonomia,
+      });
     }
 
     const limite = dentroDoLimite(chave.id, chave.limitePorMinuto);
@@ -135,6 +177,9 @@ export function rota<E>(opcoes: Opcoes<E>) {
       try {
         bruto = await requisicao.json();
       } catch {
+        await registrarRecusa(chave, opcoes.ferramenta, 400, null, {
+          codigo: "corpo_invalido",
+        });
         return erro(400, "corpo_invalido", "O corpo precisa ser JSON válido.");
       }
     }
@@ -149,16 +194,24 @@ export function rota<E>(opcoes: Opcoes<E>) {
 
     const analise = opcoes.entrada.safeParse(bruto);
     if (!analise.success) {
+      const problemas = analise.error.issues.map((i) => ({
+        campo: i.path.join("."),
+        mensagem: i.message,
+      }));
+      /*
+        A recusa mais valiosa de registrar: guarda O QUE veio e POR QUE não
+        serviu. É o que transforma "a secretária não consulta o calendário"
+        numa frase que se manda ao parceiro com o campo e o motivo.
+      */
+      await registrarRecusa(chave, opcoes.ferramenta, 422, bruto, {
+        codigo: "entrada_invalida",
+        problemas,
+      });
       return erro(
         422,
         "entrada_invalida",
         analise.error.issues[0]?.message ?? "Parâmetros inválidos.",
-        {
-          problemas: analise.error.issues.map((i) => ({
-            campo: i.path.join("."),
-            mensagem: i.message,
-          })),
-        },
+        { problemas },
       );
     }
 

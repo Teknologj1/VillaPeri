@@ -175,6 +175,19 @@ export function diasNoMes(dia: Noite): number {
   return Number(fimDoMes(dia).slice(8));
 }
 
+/**
+ * O instante de N dias atrás.
+ *
+ * Mora aqui, e não na tela, porque o lint proíbe chamar `Date.now()` dentro
+ * de um componente — é função impura, e num componente que pode ser
+ * pré-renderizado ela congelaria o valor no momento do build. Com o relógio
+ * atrás de uma função de biblioteca e `connection()` antes da chamada, a
+ * janela é a de agora.
+ */
+export function diasAtras(dias: number, agora: Date = new Date()): Date {
+  return new Date(agora.getTime() - dias * 24 * 60 * 60_000);
+}
+
 /** "sex, 11 dez" — para listas em que o dia da semana importa. */
 export function formatarNoiteCurta(noite: Noite): string {
   const [, mes, dia] = noite.split("-");
