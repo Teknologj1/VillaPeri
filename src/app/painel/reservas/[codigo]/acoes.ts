@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { withTenant } from "@/db/tenant";
@@ -13,8 +14,7 @@ import { podeNoModulo } from "@/modules/autenticacao";
 import { NoiteIndisponivelError } from "@/modules/calendario";
 import {
   AlteracaoInvalidaError,
-  TODOS_OS_STATUS,
-  TransicaoInvalidaError,
+  apagarReserva,
   buscarReservaPorCodigo,
   conferirFnrh,
   enviarLinkDaFnrh,
@@ -22,6 +22,8 @@ import {
   registrarPagamento,
   remarcar,
   saidaAntecipada,
+  TODOS_OS_STATUS,
+  TransicaoInvalidaError,
 } from "@/modules/reservas";
 
 export type EstadoDaAcao = { erro?: string; aviso?: string } | null;
@@ -391,4 +393,89 @@ export async function registrarSaidaAntecipada(
     if (erro instanceof AlteracaoInvalidaError) return { erro: erro.message };
     throw erro;
   }
+}
+
+const esquemaApagar = z.object({
+  codigo: z.string().trim().min(3),
+  motivo: z.string().trim().min(3, "Diga por que está apagando."),
+  /** Caixa não marcada não é enviada: chega indefinida, não "off". */
+  pagamentos: z.string().optional(),
+});
+
+/**
+ * Apaga uma reserva lançada por engano, liberando o calendário.
+ *
+ * Não é o cancelamento. Cancelar é fato do negócio e fica no histórico;
+ * apagar é para o que nunca foi reserva — teste, clique errado, duplicata —,
+ * e existe porque `concluida` e `cancelada` são estados finais: uma reserva
+ * de teste levada até o fim do fluxo ficava presa segurando noites, sem nada
+ * no painel que a tirasse de lá.
+ *
+ * Exige `usuarios: editar`, e não `reservas: editar`.
+ *
+ * O modelo de permissão é módulo + nível, e não tem como dizer "só o
+ * Proprietário". `usuarios: editar` é o que mais perto chega de "administra o
+ * sistema" — hoje, pela matriz, só o Proprietário tem. Se um dia o Gerente
+ * precisar apagar reserva, isso vira cadastro, e não mudança de código. Está
+ * escrito aqui porque a escolha não é óbvia lendo a linha.
+ */
+export async function apagarReservaDeEngano(
+  _estado: EstadoDaAcao,
+  dados: FormData,
+): Promise<EstadoDaAcao> {
+  const sessao = await exigirSessao();
+
+  if (!podeNoModulo(sessao, "usuarios", "editar")) {
+    return {
+      erro:
+        "Apagar uma reserva é ação do proprietário. Seu perfil pode cancelar, " +
+        "que libera o calendário e mantém a reserva no histórico.",
+    };
+  }
+
+  const analise = esquemaApagar.safeParse(Object.fromEntries(dados));
+  if (!analise.success) {
+    return { erro: analise.error.issues[0]?.message ?? "Pedido inválido." };
+  }
+  const { codigo, motivo, pagamentos } = analise.data;
+
+  let resultado: Awaited<ReturnType<typeof apagarReserva>>;
+  try {
+    const achado = await withTenant(sessao.anfitriaoId, async (tx) => {
+      const ficha = await buscarReservaPorCodigo(tx, codigo);
+      if (!ficha) return null;
+      return apagarReserva(
+        tx,
+        sessao.anfitriaoId,
+        ficha.reserva.id,
+        motivo,
+        { tipo: "usuario", id: sessao.usuarioId },
+        { apagarPagamentos: typeof pagamentos === "string" && pagamentos.length > 0 },
+      );
+    });
+    if (!achado) return { erro: "Reserva não encontrada." };
+    resultado = achado;
+  } catch (erro) {
+    if (erro instanceof Error) return { erro: erro.message };
+    throw erro;
+  }
+
+  revalidatePath("/painel/reservas");
+  revalidatePath("/painel/calendario");
+  revalidatePath("/painel/hoje");
+  revalidatePath("/painel");
+
+  /*
+    Vai para a LISTA, e não de volta para a ficha: a reserva não existe mais,
+    e a ficha responderia 404 com cara de erro logo depois de uma ação que
+    deu certo.
+  */
+  const query = new URLSearchParams({
+    apagada: resultado.codigo,
+    noites: String(resultado.noitesLiberadas),
+  });
+  if (resultado.pagamentosApagados > 0) {
+    query.set("centavos", String(resultado.centavosApagados));
+  }
+  redirect(`/painel/reservas?${query}`);
 }

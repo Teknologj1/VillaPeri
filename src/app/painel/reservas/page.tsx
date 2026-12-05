@@ -51,8 +51,30 @@ async function Conteudo({
     busca: Array.isArray(q.busca) ? q.busca[0] : q.busca,
   };
 
+  /*
+    A reserva apagada não tem mais ficha, então a ação manda para cá. Sem este
+    aviso a pessoa cairia numa lista silenciosa e não saberia se funcionou —
+    e o que ela quer saber é justamente se o calendário foi liberado.
+  */
+  const apagada = Array.isArray(q.apagada) ? q.apagada[0] : q.apagada;
+  const noitesLiberadas = Number(
+    Array.isArray(q.noites) ? q.noites[0] : (q.noites ?? 0),
+  );
+
   return (
     <>
+      {apagada && (
+        <p
+          role="status"
+          className="mt-6 rounded-xl border border-mata/30 bg-mata/5 px-5 py-4 text-sm leading-relaxed text-mata"
+        >
+          Reserva <strong className="font-medium">{apagada}</strong> apagada.
+          {Number.isFinite(noitesLiberadas) && noitesLiberadas > 0
+            ? ` ${noitesLiberadas} ${noitesLiberadas === 1 ? "noite liberada" : "noites liberadas"} no calendário.`
+            : " O calendário não tinha noites presas por ela."}{" "}
+          A decisão ficou na auditoria.
+        </p>
+      )}
       <Filtro filtros={filtros} />
       <Lista filtros={filtros} />
     </>

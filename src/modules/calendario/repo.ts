@@ -104,12 +104,17 @@ export async function liberarNoitesPorOrigem(
   tx: Tx,
   origem: OrigemNoite,
   origemId: string,
-): Promise<void> {
-  await tx
+): Promise<number> {
+  // Devolve QUANTAS soltou, para quem chamou poder dizer à pessoa o que
+  // aconteceu com o calendário. "Reserva apagada" não informa nada; "apagada,
+  // 3 noites liberadas" informa.
+  const soltas = await tx
     .delete(noiteOcupada)
     .where(
       and(eq(noiteOcupada.origem, origem), eq(noiteOcupada.origemId, origemId)),
-    );
+    )
+    .returning({ id: noiteOcupada.id });
+  return soltas.length;
 }
 
 /** As noites ocupadas de um conjunto de unidades, num intervalo de datas. */

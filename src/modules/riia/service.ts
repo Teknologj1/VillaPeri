@@ -257,3 +257,24 @@ function combina(item: ItemDeConhecimento, termo: string): boolean {
   if (palavras.length === 0) return texto.includes(alvo);
   return palavras.some((p) => texto.includes(p));
 }
+
+/**
+ * Tira o vínculo das conversas com uma reserva que vai ser apagada.
+ *
+ * A conversa NÃO some junto: é registro do que a RIIA falou com alguém, e
+ * isso aconteceu de verdade, mesmo que a reserva tenha sido engano.
+ */
+export async function desvincularConversasDaReserva(
+  tx: Tx,
+  anfitriaoId: string,
+  reservaId: string,
+): Promise<number> {
+  const soltas = await tx
+    .update(conversa)
+    .set({ reservaId: null })
+    .where(
+      and(eq(conversa.anfitriaoId, anfitriaoId), eq(conversa.reservaId, reservaId)),
+    )
+    .returning({ id: conversa.id });
+  return soltas.length;
+}
