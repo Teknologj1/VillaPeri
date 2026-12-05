@@ -58,6 +58,11 @@ export const FERRAMENTAS = {
     resumo:
       "Status, saldo e instruções, só quando o telefone da conversa é o do titular.",
   },
+  obter_cobranca: {
+    nivel: 2,
+    resumo:
+      "Devolve o Pix copia-e-cola de uma reserva — total, sinal ou saldo —, com o valor e o vencimento. Só ao titular.",
+  },
   enviar_link_fnrh: {
     nivel: 2,
     resumo: "Entrega o link da ficha de registro e registra o envio.",
@@ -70,7 +75,7 @@ export const FERRAMENTAS = {
   gerar_cobranca: {
     nivel: 3,
     resumo:
-      "Gera a cobrança (Pix ou cartão) e confirma a reserva quando for paga. Fase 3.",
+      "Cobrança com PROVEDOR, que confirma o pagamento sozinho por webhook e fecha a reserva. Fase 3. Não confundir com `obter_cobranca`, que é nível 2 e só devolve um Pix estático: esse não confirma nada, e quem vê o dinheiro cair é a casa.",
   },
 } as const satisfies Record<string, { nivel: NivelAutonomia; resumo: string }>;
 

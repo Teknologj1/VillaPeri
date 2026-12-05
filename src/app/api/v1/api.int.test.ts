@@ -40,6 +40,7 @@ import { politicaCancelamento, regraTarifa } from "@/modules/tarifas/schema";
 import { POST as disponibilidade } from "./disponibilidade/route";
 import { POST as criarPreReserva } from "./pre-reservas/route";
 import { GET as consultarReserva } from "./reservas/[codigo]/route";
+import { GET as cobranca } from "./reservas/[codigo]/cobranca/route";
 import { POST as transferir } from "./transferir/route";
 
 config({ path: [".env.local", ".env"], quiet: true });
@@ -701,5 +702,76 @@ describe("limite por minuto", () => {
 
     expect(terceira.status).toBe(429);
     expect(terceira.headers.get("Retry-After")).toBeTruthy();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// obter_cobranca
+// ---------------------------------------------------------------------------
+
+describe("obter_cobranca", () => {
+  it("devolve o Pix do sinal, só ao titular", async () => {
+    const criada = await criarPreReserva(pedido("/pre-reservas", PRE_RESERVA));
+    const { codigo } = await criada.json();
+
+    await dbOwner
+      .update(propriedade)
+      .set({ chavePix: "contato@villaperi.com.br" })
+      .where(eq(propriedade.anfitriaoId, anfitriaoId));
+
+    const r = await cobranca(
+      pedido(
+        `/reservas/${codigo}/cobranca?codigo=${codigo}&telefone=${PRE_RESERVA.telefone}&parte=sinal`,
+        undefined,
+        { metodo: "GET" },
+      ),
+      { params: Promise.resolve({ codigo }) },
+    );
+    expect(r.status).toBe(200);
+
+    const corpo = await r.json();
+    expect(corpo.parte).toBe("sinal");
+    expect(corpo.pix).toMatch(/^000201/);
+    // O aviso vai na resposta, e não só na persona: é o que impede a
+    // secretária de anunciar um pagamento que ninguém conferiu.
+    expect(corpo.aviso).toMatch(/não confirma sozinho/i);
+  });
+
+  it("recusa a quem não é o titular", async () => {
+    const criada = await criarPreReserva(pedido("/pre-reservas", PRE_RESERVA));
+    const { codigo } = await criada.json();
+
+    const r = await cobranca(
+      pedido(
+        `/reservas/${codigo}/cobranca?codigo=${codigo}&telefone=5562900000000&parte=sinal`,
+        undefined,
+        { metodo: "GET" },
+      ),
+      { params: Promise.resolve({ codigo }) },
+    );
+    // Mesma resposta de código inexistente: distinguir confirmaria a quem
+    // testa códigos que aquele existe.
+    expect(r.status).toBe(404);
+  });
+
+  it("sem chave Pix cadastrada, diz isso em vez de inventar código", async () => {
+    await dbOwner
+      .update(propriedade)
+      .set({ chavePix: null })
+      .where(eq(propriedade.anfitriaoId, anfitriaoId));
+
+    const criada = await criarPreReserva(pedido("/pre-reservas", PRE_RESERVA));
+    const { codigo } = await criada.json();
+
+    const r = await cobranca(
+      pedido(
+        `/reservas/${codigo}/cobranca?codigo=${codigo}&telefone=${PRE_RESERVA.telefone}&parte=total`,
+        undefined,
+        { metodo: "GET" },
+      ),
+      { params: Promise.resolve({ codigo }) },
+    );
+    expect(r.status).toBe(409);
+    expect((await r.json()).erro.codigo).toBe("sem_chave_pix");
   });
 });
