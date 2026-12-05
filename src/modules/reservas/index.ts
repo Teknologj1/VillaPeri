@@ -5,6 +5,16 @@
  * mostrar sem perguntar ao banco.
  */
 export {
+  type Cobranca,
+  type DadosDaCobranca,
+  type ParteACobrar,
+  cobrar,
+  oQueFaltaCobrar,
+  saldoCentavos,
+  vencimentoDoSaldo,
+} from "./cobranca";
+
+export {
   ACAO_PARA,
   ROTULO_STATUS,
   STATUS_QUE_OCUPARAM,

@@ -15,19 +15,22 @@ import { apenasDigitos, formatarTelefone } from "@/lib/telefone";
 import { exigirSessao } from "@/lib/sessao";
 import { buscarPropriedade, listarUnidadesAtivas } from "@/modules/anfitriao";
 import { podeNoModulo } from "@/modules/autenticacao";
-import { hashDosTermos } from "@/modules/conteudo";
+import { CASA, hashDosTermos } from "@/modules/conteudo";
 import {
   type ReservaCompleta,
   type StatusReserva,
+  cobrar,
   destinosDe,
   buscarReservaPorCodigo,
   seguraNoites,
   registrarAcessoDadoPessoal,
   vencida,
+  vencimentoDoSaldo,
 } from "@/modules/reservas";
 import { type Orcamento, buscarPoliticaPadrao } from "@/modules/tarifas";
 
 import { Etiqueta, EtiquetaFnrh } from "../../_componentes/Etiqueta";
+import { CodigoPix } from "./Pix";
 import { SemAcesso } from "../../_componentes/SemAcesso";
 import {
   AcoesDaFnrh,
@@ -156,6 +159,19 @@ export async function Ficha({ codigo }: { codigo: string }) {
   const status = r.status as StatusReserva;
   const orcamento = r.orcamento as Orcamento;
   const falta = r.totalCentavos - ficha.pagoCentavos;
+
+  const dadosDaCobranca = {
+    codigo: r.codigo,
+    entrada: r.entrada,
+    totalCentavos: r.totalCentavos,
+    sinalCentavos: r.sinalCentavos,
+    pagoCentavos: ficha.pagoCentavos,
+    recebedor: {
+      chavePix: propriedade.chavePix,
+      nome: propriedade.nome,
+      cidade: CASA.cidade,
+    },
+  };
   const hoje = hojeNaPropriedade(env.TZ_PROPRIEDADE);
 
   return (
@@ -341,7 +357,70 @@ export async function Ficha({ codigo }: { codigo: string }) {
               <span className="text-mata">nada — está quitada</span>
             )}
           </Linha>
+          {falta > 0 && (
+            <Linha rotulo="Saldo vence">
+              {formatarNoite(vencimentoDoSaldo(r.entrada))}
+              <span className="ml-2 text-sm text-tinta-suave">
+                véspera da entrada
+              </span>
+            </Linha>
+          )}
         </div>
+
+        {/* O Pix de cobrar o que falta.
+
+            À vista, e não escondido, porque é o que a recepção copia e cola
+            na conversa. São duas cobranças possíveis enquanto nada foi pago:
+            o hóspede escolhe entre o total e o sinal, e o saldo vence na
+            véspera da entrada. */}
+        {falta > 0 &&
+          (propriedade.chavePix ? (
+            <div className="mt-5 rounded-xl border border-borda bg-creme-fundo px-5 py-4">
+              <p className="text-sm leading-relaxed text-tinta-suave">
+                {ficha.pagoCentavos === 0
+                  ? "Nada pago ainda. O hóspede escolhe: paga tudo agora, ou só o sinal e o saldo até a véspera da entrada."
+                  : `Sinal recebido. O saldo vence em ${formatarNoite(vencimentoDoSaldo(r.entrada))}.`}
+              </p>
+
+              {ficha.pagoCentavos === 0 ? (
+                <>
+                  <p className="mt-4 text-sm font-medium">
+                    Total — {formatarReais(falta)}
+                  </p>
+                  <CodigoPix
+                    codigo={cobrar(dadosDaCobranca, "total").codigoPix ?? ""}
+                    rotulo="do total"
+                  />
+                  <p className="mt-5 text-sm font-medium">
+                    Só o sinal —{" "}
+                    {formatarReais(
+                      cobrar(dadosDaCobranca, "sinal").valorCentavos,
+                    )}
+                  </p>
+                  <CodigoPix
+                    codigo={cobrar(dadosDaCobranca, "sinal").codigoPix ?? ""}
+                    rotulo="do sinal"
+                  />
+                </>
+              ) : (
+                <>
+                  <p className="mt-4 text-sm font-medium">
+                    Saldo — {formatarReais(falta)}
+                  </p>
+                  <CodigoPix
+                    codigo={cobrar(dadosDaCobranca, "saldo").codigoPix ?? ""}
+                    rotulo="do saldo"
+                  />
+                </>
+              )}
+            </div>
+          ) : (
+            <p className="mt-5 rounded-xl border border-dourado/40 bg-dourado/10 px-5 py-4 text-sm leading-relaxed">
+              Nenhuma chave Pix cadastrada, então o sistema não gera o código
+              de pagamento. Cadastre em Tarifas → condições da casa: é para
+              onde o dinheiro vai, e por isso não dá para adivinhar.
+            </p>
+          ))}
 
         {ficha.pagamentos.length > 0 && (
           <ul className="mt-4 divide-y divide-borda overflow-hidden rounded-xl border border-borda">

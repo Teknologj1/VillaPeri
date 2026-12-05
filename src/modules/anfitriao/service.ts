@@ -236,6 +236,8 @@ export type PropriedadeParaEditar = {
   checkoutPadrao?: string;
   emailContato?: string | null;
   whatsappContato?: string | null;
+  /** A chave Pix que recebe o sinal e o saldo. */
+  chavePix?: string | null;
   endereco?: string | null;
 };
 
@@ -274,6 +276,9 @@ export async function atualizarPropriedade(
       checkoutPadrao: antes.checkoutPadrao,
       emailContato: antes.emailContato,
       whatsappContato: antes.whatsappContato,
+      // A chave Pix fica na auditoria porque trocá-la muda PARA ONDE o
+      // dinheiro vai. É a mudança mais consequente desta tela.
+      chavePix: antes.chavePix,
     },
     valorDepois: dados,
     autor,

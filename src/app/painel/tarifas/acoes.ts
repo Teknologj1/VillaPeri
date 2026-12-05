@@ -115,6 +115,7 @@ const esquemaCondicoes = z.object({
   checkout: z.string().regex(/^\d{2}:\d{2}$/, "Horário no formato 12:00."),
   emailContato: z.union([z.email(), z.literal("")]).optional(),
   whatsappContato: z.string().trim().max(20).optional(),
+  chavePix: z.string().trim().max(120).optional(),
 });
 
 export async function salvarCondicoesDaCasa(
@@ -145,6 +146,8 @@ export async function salvarCondicoesDaCasa(
         checkoutPadrao: d.checkout,
         emailContato: d.emailContato || null,
         whatsappContato: d.whatsappContato?.replace(/\D/g, "") || null,
+        // Guardada como foi digitada: cada tipo de chave tem formato próprio.
+        chavePix: d.chavePix || null,
       },
       { tipo: "usuario", id: sessao.usuarioId },
     ),

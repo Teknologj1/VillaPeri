@@ -210,6 +210,19 @@ export const propriedade = pgTable(
     /** Formato internacional, só dígitos: 55 + DDD + número. */
     whatsappContato: text("whatsapp_contato"),
 
+    /**
+     * A chave Pix que recebe o sinal e o saldo.
+     *
+     * Guardada como o proprietário digitou: pode ser CPF, CNPJ, e-mail,
+     * telefone ou chave aleatória, e cada uma tem formato próprio. Validar
+     * demais aqui rejeitaria chave boa; o que importa é que seja a dele, e
+     * disso só ele sabe.
+     *
+     * Sem chave, o sistema não gera código de pagamento — e diz isso, em vez
+     * de entregar ao hóspede um código que não paga ninguém.
+     */
+    chavePix: text("chave_pix"),
+
     /** Se a propriedade aceita animais de estimação. */
     aceitaPets: boolean("aceita_pets").notNull().default(false),
   },
