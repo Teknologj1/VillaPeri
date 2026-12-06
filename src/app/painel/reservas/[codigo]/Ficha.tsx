@@ -389,6 +389,8 @@ export async function Ficha({ codigo }: { codigo: string }) {
                   </p>
                   <CodigoPix
                     codigo={cobrar(dadosDaCobranca, "total").codigoPix ?? ""}
+                    codigoReserva={r.codigo}
+                    parte="total"
                     rotulo="do total"
                   />
                   <p className="mt-5 text-sm font-medium">
@@ -399,6 +401,8 @@ export async function Ficha({ codigo }: { codigo: string }) {
                   </p>
                   <CodigoPix
                     codigo={cobrar(dadosDaCobranca, "sinal").codigoPix ?? ""}
+                    codigoReserva={r.codigo}
+                    parte="sinal"
                     rotulo="do sinal"
                   />
                 </>
@@ -409,6 +413,8 @@ export async function Ficha({ codigo }: { codigo: string }) {
                   </p>
                   <CodigoPix
                     codigo={cobrar(dadosDaCobranca, "saldo").codigoPix ?? ""}
+                    codigoReserva={r.codigo}
+                    parte="saldo"
                     rotulo="do saldo"
                   />
                 </>

@@ -26,6 +26,8 @@ const ENFILEIRAM = [
     assim que este teste me pegou ao escrevê-la.
   */
   "avisarSaldosAVencer",
+  // Esta, sim, é chamada por uma ação do painel — e a ação drena logo depois.
+  "enviarCobrancaAoHospede",
 ];
 
 const RAIZ_APP = join(process.cwd(), "src/app");

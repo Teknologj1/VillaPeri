@@ -7,6 +7,7 @@
 export {
   type ResultadoDosLembretes,
   avisarSaldosAVencer,
+  enviarCobrancaAoHospede,
 } from "./lembretes";
 
 export {

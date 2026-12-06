@@ -276,3 +276,58 @@ Código da reserva: ${d.codigo}
 ${d.nomeDaCasa}`,
   };
 }
+
+export type DadosDaCobrancaEnviada = {
+  codigo: string;
+  nome: string;
+  entrada: Noite;
+  parte: "total" | "sinal" | "saldo";
+  valorCentavos: number;
+  /** Quando é sinal, o que sobra e quando vence. */
+  restanteCentavos: number;
+  vence: Noite | null;
+  codigoPix: string;
+  nomeDaCasa: string;
+};
+
+/**
+ * Para o hóspede: o Pix que a recepção acabou de mandar.
+ *
+ * Diferente do lembrete automático: este sai quando alguém da casa clica, no
+ * meio de uma conversa, e por isso vai direto ao ponto — a pessoa está
+ * esperando esta mensagem agora.
+ *
+ * Quando é só o sinal, o texto diz o que ainda vai faltar e até quando. Ficar
+ * sabendo do saldo na véspera da viagem é a reclamação que este parágrafo
+ * evita.
+ */
+export function cobrancaParaHospede(d: DadosDaCobrancaEnviada) {
+  const oQue =
+    d.parte === "sinal"
+      ? "o sinal que confirma sua reserva"
+      : d.parte === "saldo"
+        ? "o saldo da sua reserva"
+        : "o valor da sua reserva";
+
+  const resto =
+    d.parte === "sinal" && d.restanteCentavos > 0 && d.vence
+      ? `\nDepois dele restam ${formatarReais(d.restanteCentavos)}, até ${porExtenso(d.vence)} — a véspera da sua chegada.\n`
+      : "";
+
+  return {
+    assunto: `Pagamento da sua reserva · ${d.nomeDaCasa} · ${d.codigo}`,
+    corpo: `Olá, ${d.nome}!
+
+Segue ${oQue} na ${d.nomeDaCasa}: ${formatarReais(d.valorCentavos)}.
+
+Pix copia e cola:
+
+${d.codigoPix}
+${resto}
+Assim que o pagamento cair, confirmamos por aqui.
+
+Reserva ${d.codigo} · entrada em ${porExtenso(d.entrada)}
+
+${d.nomeDaCasa}`,
+  };
+}
