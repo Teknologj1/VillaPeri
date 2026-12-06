@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, isNull } from "drizzle-orm";
 
 import type { Tx } from "@/db/tenant";
 
@@ -277,4 +277,63 @@ export async function desvincularConversasDaReserva(
     )
     .returning({ id: conversa.id });
   return soltas.length;
+}
+
+export type UsoDaFerramenta = {
+  ferramenta: string;
+  chamadas: number;
+  recusadas: number;
+  ultima: Date | null;
+  /** O motivo da última recusa, para a tela dizer o que corrigir. */
+  ultimoProblema: unknown;
+};
+
+/**
+ * Quais ferramentas a RIIA está chamando, e quais estão sendo recusadas.
+ *
+ * Existe porque isto só se via consultando o banco à mão. Quando a secretária
+ * deixou de consultar o calendário numa conversa real, a pergunta "ela
+ * chamou?" não tinha resposta no painel — e a chamada recusada nem rastro
+ * deixava. Agora deixa, e aqui ela aparece.
+ *
+ * Mostra TODAS as ferramentas chamadas, e não só as que deram certo: uma
+ * ferramenta com 20 chamadas e 20 recusas é o diagnóstico mais importante que
+ * esta tela pode dar.
+ */
+export async function usoDasFerramentas(
+  tx: Tx,
+  desde: Date,
+): Promise<UsoDaFerramenta[]> {
+  const linhas = await tx
+    .select({
+      ferramenta: acaoRiia.ferramenta,
+      statusHttp: acaoRiia.statusHttp,
+      criadoEm: acaoRiia.criadoEm,
+      resultado: acaoRiia.resultado,
+    })
+    .from(acaoRiia)
+    .where(gte(acaoRiia.criadoEm, desde))
+    .orderBy(desc(acaoRiia.criadoEm));
+
+  const por = new Map<string, UsoDaFerramenta>();
+  for (const l of linhas) {
+    const atual = por.get(l.ferramenta) ?? {
+      ferramenta: l.ferramenta,
+      chamadas: 0,
+      recusadas: 0,
+      ultima: null,
+      ultimoProblema: null,
+    };
+    atual.chamadas += 1;
+    if (l.statusHttp >= 400) {
+      atual.recusadas += 1;
+      // As linhas vêm da mais recente para a mais antiga, então a primeira
+      // recusa que aparece é a última que aconteceu.
+      atual.ultimoProblema ??= l.resultado;
+    }
+    atual.ultima ??= l.criadoEm;
+    por.set(l.ferramenta, atual);
+  }
+
+  return [...por.values()].sort((a, b) => b.chamadas - a.chamadas);
 }

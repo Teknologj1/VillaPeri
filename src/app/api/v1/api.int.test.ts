@@ -40,6 +40,7 @@ import { politicaCancelamento, regraTarifa } from "@/modules/tarifas/schema";
 import { POST as disponibilidade } from "./disponibilidade/route";
 import { POST as criarPreReserva } from "./pre-reservas/route";
 import { GET as consultarReserva } from "./reservas/[codigo]/route";
+import { GET as cobranca } from "./reservas/[codigo]/cobranca/route";
 import { POST as transferir } from "./transferir/route";
 
 config({ path: [".env.local", ".env"], quiet: true });
@@ -300,20 +301,53 @@ describe("escopo e nível", () => {
     expect(corpo.erro.dados.nivelDaConta).toBe(1);
   });
 
-  it("a recusa também é registrada na trilha", async () => {
+  it("a recusa por escopo VIRA linha na trilha", async () => {
+    /*
+      Esta decisão foi revertida, e vale dizer por quê.
+
+      Antes a recusa não era registrada, de propósito: registrar custa uma
+      transação por chamada negada, inclusive as de alguém testando a chave.
+      O raciocínio pesava esse custo contra um benefício que subestimou.
+
+      A operação real mostrou o outro lado. Numa conversa de verdade a
+      secretária não consultou o calendário, e não havia como saber se a
+      ferramenta não estava ligada no parceiro ou se estava sendo chamada com
+      parâmetro errado — porque a chamada rejeitada não deixava rastro. A
+      ferramenta que falha era exatamente a invisível.
+
+      Uma transação por recusa é barata perto de não conseguir responder isso.
+    */
     await criarPreReserva(
       pedido("/pre-reservas", PRE_RESERVA, { chave: chaveNivel1 }),
     );
-    // A tentativa negada é o registro mais útil que existe: é por ele que se
-    // descobre que a RIIA está pedindo algo que o nível não permite.
     const acoes = await dbOwner
       .select()
       .from(acaoRiia)
       .where(eq(acaoRiia.anfitriaoId, anfitriaoId));
-    // A negativa acontece antes de abrir transação, então não vira linha —
-    // e isso é uma escolha: registrar exigiria abrir transação para toda
-    // chamada recusada, inclusive as de uma chave que alguém está testando.
-    expect(acoes.filter((a) => a.statusHttp === 403)).toHaveLength(0);
+    const negadas = acoes.filter((a) => a.statusHttp === 403);
+    expect(negadas).toHaveLength(1);
+    expect(negadas[0]?.resultado).toMatchObject({ codigo: "sem_escopo" });
+  });
+
+  it("a recusa por PARÂMETRO INVÁLIDO guarda o que veio e o que faltou", async () => {
+    /*
+      A mais valiosa das recusas. É ela que transforma "a secretária não
+      consulta o calendário" numa frase que se manda ao parceiro: qual campo,
+      que valor veio, e por que não serviu.
+    */
+    const r = await disponibilidade(
+      pedido("/disponibilidade", { entrada: "31/12/2026", adultos: 3 }),
+    );
+    expect(r.status).toBe(422);
+
+    const [recusa] = await dbOwner
+      .select()
+      .from(acaoRiia)
+      .where(eq(acaoRiia.statusHttp, 422));
+    expect(recusa?.ferramenta).toBe("buscar_disponibilidade");
+    // O que a RIIA mandou, para conferir o formato da data.
+    expect(recusa?.parametros).toMatchObject({ entrada: "31/12/2026" });
+    expect(recusa?.resultado).toMatchObject({ codigo: "entrada_invalida" });
   });
 });
 
@@ -668,5 +702,76 @@ describe("limite por minuto", () => {
 
     expect(terceira.status).toBe(429);
     expect(terceira.headers.get("Retry-After")).toBeTruthy();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// obter_cobranca
+// ---------------------------------------------------------------------------
+
+describe("obter_cobranca", () => {
+  it("devolve o Pix do sinal, só ao titular", async () => {
+    const criada = await criarPreReserva(pedido("/pre-reservas", PRE_RESERVA));
+    const { codigo } = await criada.json();
+
+    await dbOwner
+      .update(propriedade)
+      .set({ chavePix: "contato@villaperi.com.br" })
+      .where(eq(propriedade.anfitriaoId, anfitriaoId));
+
+    const r = await cobranca(
+      pedido(
+        `/reservas/${codigo}/cobranca?codigo=${codigo}&telefone=${PRE_RESERVA.telefone}&parte=sinal`,
+        undefined,
+        { metodo: "GET" },
+      ),
+      { params: Promise.resolve({ codigo }) },
+    );
+    expect(r.status).toBe(200);
+
+    const corpo = await r.json();
+    expect(corpo.parte).toBe("sinal");
+    expect(corpo.pix).toMatch(/^000201/);
+    // O aviso vai na resposta, e não só na persona: é o que impede a
+    // secretária de anunciar um pagamento que ninguém conferiu.
+    expect(corpo.aviso).toMatch(/não confirma sozinho/i);
+  });
+
+  it("recusa a quem não é o titular", async () => {
+    const criada = await criarPreReserva(pedido("/pre-reservas", PRE_RESERVA));
+    const { codigo } = await criada.json();
+
+    const r = await cobranca(
+      pedido(
+        `/reservas/${codigo}/cobranca?codigo=${codigo}&telefone=5562900000000&parte=sinal`,
+        undefined,
+        { metodo: "GET" },
+      ),
+      { params: Promise.resolve({ codigo }) },
+    );
+    // Mesma resposta de código inexistente: distinguir confirmaria a quem
+    // testa códigos que aquele existe.
+    expect(r.status).toBe(404);
+  });
+
+  it("sem chave Pix cadastrada, diz isso em vez de inventar código", async () => {
+    await dbOwner
+      .update(propriedade)
+      .set({ chavePix: null })
+      .where(eq(propriedade.anfitriaoId, anfitriaoId));
+
+    const criada = await criarPreReserva(pedido("/pre-reservas", PRE_RESERVA));
+    const { codigo } = await criada.json();
+
+    const r = await cobranca(
+      pedido(
+        `/reservas/${codigo}/cobranca?codigo=${codigo}&telefone=${PRE_RESERVA.telefone}&parte=total`,
+        undefined,
+        { metodo: "GET" },
+      ),
+      { params: Promise.resolve({ codigo }) },
+    );
+    expect(r.status).toBe(409);
+    expect((await r.json()).erro.codigo).toBe("sem_chave_pix");
   });
 });

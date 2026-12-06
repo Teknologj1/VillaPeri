@@ -95,6 +95,15 @@ export const consultaDeReserva = z.object({
   ),
 });
 
+export const pedidoDeCobranca = consultaDeReserva.extend({
+  parte: z
+    .enum(["total", "sinal", "saldo"])
+    .default("saldo")
+    .describe(
+      "O que cobrar: 'total' tudo o que falta, 'sinal' a entrada que confirma, 'saldo' o que sobra depois do sinal.",
+    ),
+});
+
 export const pedidoDeCancelamento = consultaDeReserva.extend({
   motivo: z.string().trim().max(500).optional(),
 });

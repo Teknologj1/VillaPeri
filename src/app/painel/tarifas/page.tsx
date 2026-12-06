@@ -103,6 +103,7 @@ async function Conteudo() {
           checkout={dados.propriedade.checkoutPadrao.slice(0, 5)}
           emailContato={dados.propriedade.emailContato}
           whatsappContato={dados.propriedade.whatsappContato}
+          chavePix={dados.propriedade.chavePix}
         />
       </section>
 

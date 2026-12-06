@@ -44,5 +44,7 @@ export {
   transferenciasAbertas,
   transferirParaHumano,
   vincularConversa,
+  type UsoDaFerramenta,
   desvincularConversasDaReserva,
+  usoDasFerramentas,
 } from "./service";

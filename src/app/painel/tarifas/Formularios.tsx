@@ -231,12 +231,14 @@ export function CondicoesDaCasa({
   checkout,
   emailContato,
   whatsappContato,
+  chavePix,
 }: {
   sinalPercentual: number;
   checkin: string;
   checkout: string;
   emailContato: string | null;
   whatsappContato: string | null;
+  chavePix: string | null;
 }) {
   const [estado, agir, pendente] = useActionState<EstadoDasTarifas, FormData>(
     salvarCondicoesDaCasa,
@@ -321,6 +323,23 @@ export function CondicoesDaCasa({
             placeholder="5562999999999"
             className={CAMPO}
           />
+        </div>
+        <div className="sm:col-span-2">
+          <label htmlFor="chavePix" className="block text-sm font-medium">
+            Chave Pix que recebe
+          </label>
+          <input
+            id="chavePix"
+            name="chavePix"
+            defaultValue={chavePix ?? ""}
+            placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória"
+            className={CAMPO}
+          />
+          <p className="mt-1 text-xs leading-relaxed text-tinta-suave">
+            É para onde vai o sinal e o saldo. Sem ela o sistema não gera
+            código de pagamento — e diz isso, em vez de entregar ao hóspede um
+            código que não paga ninguém.
+          </p>
         </div>
       </div>
 
