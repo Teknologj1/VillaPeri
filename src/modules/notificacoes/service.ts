@@ -263,3 +263,34 @@ async function reservarLote(
       .returning();
   });
 }
+
+/**
+ * Já saiu alguma notificação deste evento para esta referência?
+ *
+ * A própria fila é a marca de "já avisei". Um trabalho agendado que procura
+ * numa JANELA de dias precisa disso: sem a marca, a mesma reserva receberia
+ * o mesmo aviso em todos os dias da janela — e repetir é pior que não
+ * mandar.
+ *
+ * Mora aqui, e não em quem chama, porque a tabela é deste módulo: ler o
+ * schema de fora é o que a regra de fronteira proíbe, com razão.
+ */
+export async function jaNotificado(
+  tx: Tx,
+  referenciaTipo: string,
+  referenciaId: string,
+  evento: string,
+): Promise<boolean> {
+  const [achada] = await tx
+    .select({ id: notificacao.id })
+    .from(notificacao)
+    .where(
+      and(
+        eq(notificacao.referenciaTipo, referenciaTipo),
+        eq(notificacao.referenciaId, referenciaId),
+        eq(notificacao.evento, evento),
+      ),
+    )
+    .limit(1);
+  return achada !== undefined;
+}

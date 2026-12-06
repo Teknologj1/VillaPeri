@@ -17,6 +17,7 @@ import {
   apagarReserva,
   buscarReservaPorCodigo,
   conferirFnrh,
+  enviarCobrancaAoHospede,
   enviarLinkDaFnrh,
   mudarStatus,
   registrarPagamento,
@@ -478,4 +479,61 @@ export async function apagarReservaDeEngano(
     query.set("centavos", String(resultado.centavosApagados));
   }
   redirect(`/painel/reservas?${query}`);
+}
+
+const esquemaCobranca = z.object({
+  codigo: z.string().trim().min(3),
+  parte: z.enum(["total", "sinal", "saldo"]),
+});
+
+/**
+ * Manda o Pix ao hóspede, pelos canais que ele tem no cadastro.
+ *
+ * Antes a tela só copiava o código, e quem atendia colava à mão onde
+ * estivesse conversando. Agora sai como a ficha de registro sai — mesma
+ * fila, mesmos canais, mesma auditoria.
+ *
+ * Exige `lancar`, igual ao envio da ficha: é operação de quem está no balcão
+ * fechando a reserva, não alteração de reserva fechada.
+ */
+export async function enviarPixAoHospede(
+  _estado: EstadoDaAcao,
+  dados: FormData,
+): Promise<EstadoDaAcao> {
+  const sessao = await exigirSessao();
+
+  if (!podeNoModulo(sessao, "reservas", "lancar")) {
+    return { erro: "Seu perfil não envia cobrança ao hóspede." };
+  }
+
+  const analise = esquemaCobranca.safeParse(Object.fromEntries(dados));
+  if (!analise.success) return { erro: "Pedido inválido." };
+  const { codigo, parte } = analise.data;
+
+  let resultado: Awaited<ReturnType<typeof enviarCobrancaAoHospede>>;
+  try {
+    const achado = await withTenant(sessao.anfitriaoId, async (tx) => {
+      const ficha = await buscarReservaPorCodigo(tx, codigo);
+      if (!ficha) return null;
+      return enviarCobrancaAoHospede(
+        tx,
+        sessao.anfitriaoId,
+        ficha.reserva.id,
+        parte,
+        { tipo: "usuario", id: sessao.usuarioId },
+      );
+    });
+    if (!achado) return { erro: "Reserva não encontrada." };
+    resultado = achado;
+  } catch (erro) {
+    if (erro instanceof Error) return { erro: erro.message };
+    throw erro;
+  }
+
+  entregarEmSeguida(sessao.anfitriaoId);
+  revalidatePath(`/painel/reservas/${codigo}`);
+
+  return {
+    aviso: `Pix de ${formatarReais(resultado.valorCentavos)} enviado por ${resultado.canais.join(" e ")}.`,
+  };
 }

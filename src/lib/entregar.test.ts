@@ -15,6 +15,19 @@ const ENFILEIRAM = [
   "mudarStatus",
   "mudarStatusDoPedido",
   "enviarLinkDaFnrh",
+  /*
+    Esta só é chamada pela varredura diária, que drena logo depois de gerar,
+    na mesma passada. Por isso não aparece na lista de ações obrigadas a
+    chamar `entregarEmSeguida` — a rota do cron está fora dessa varredura.
+
+    Está aqui mesmo assim porque a outra conferência, a de completude, tem de
+    saber que ela enfileira: uma função nova que enfileire e escape das duas
+    listas é exatamente o buraco que este arquivo existe para fechar. E foi
+    assim que este teste me pegou ao escrevê-la.
+  */
+  "avisarSaldosAVencer",
+  // Esta, sim, é chamada por uma ação do painel — e a ação drena logo depois.
+  "enviarCobrancaAoHospede",
 ];
 
 const RAIZ_APP = join(process.cwd(), "src/app");

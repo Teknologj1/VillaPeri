@@ -1,7 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { withTenant } from "@/db/tenant";
+import { env } from "@/env";
 import { anfitrioesAtivos } from "@/lib/anfitriao-publico";
+import { hojeNaPropriedade } from "@/lib/data";
 import { drenarFila } from "@/modules/notificacoes";
+import { avisarSaldosAVencer } from "@/modules/reservas";
 
 /**
  * A varredura diária da fila de notificações.
@@ -37,10 +41,29 @@ export async function GET(request: NextRequest) {
   // porta estreita que o site público usa.
   const contas = await anfitrioesAtivos();
 
+  /*
+    Gerar ANTES de drenar, na mesma passada.
+
+    Os lembretes de saldo nascem aqui e saem no mesmo minuto. Gerar depois de
+    drenar os deixaria parados até a varredura do dia seguinte — um dia a
+    menos de antecedência num aviso cujo valor inteiro é a antecedência.
+  */
+  const hoje = hojeNaPropriedade(env.TZ_PROPRIEDADE);
+
   const porConta = [];
   for (const conta of contas) {
+    const lembretes = await withTenant(conta.id, (tx) =>
+      avisarSaldosAVencer(tx, conta.id, hoje),
+    );
     const r = await drenarFila(conta.id);
-    porConta.push({ anfitriao: conta.nome, ...r });
+    porConta.push({
+      anfitriao: conta.nome,
+      saldosAvisados: lembretes.avisados.length,
+      // Quem não tem e-mail nem telefone fica nomeado na resposta: a recepção
+      // precisa saber que este hóspede não recebeu aviso nenhum.
+      semContato: lembretes.semContato,
+      ...r,
+    });
   }
 
   return NextResponse.json({ contas: porConta });
