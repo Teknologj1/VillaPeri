@@ -227,3 +227,52 @@ Qualquer dúvida, é só responder esta mensagem.
 ${d.nomeDaCasa}`,
   };
 }
+
+export type DadosDoSaldo = {
+  codigo: string;
+  nome: string;
+  entrada: Noite;
+  saldoCentavos: number;
+  vence: Noite;
+  /** O Pix copia-e-cola, ou nulo se a casa não cadastrou chave. */
+  codigoPix: string | null;
+  nomeDaCasa: string;
+};
+
+/**
+ * Para o hóspede: o saldo está perto de vencer.
+ *
+ * Sai alguns dias antes, e não na véspera, porque o aviso serve para a pessoa
+ * ter tempo de pagar — avisar no dia do vencimento é cobrar, não lembrar.
+ *
+ * O texto evita tom de cobrança. Quem já pagou o sinal demonstrou intenção;
+ * tratá-lo como inadimplente a três dias da viagem é o jeito mais rápido de
+ * azedar uma hospedagem que ainda nem começou.
+ *
+ * Quando não há chave Pix cadastrada, o aviso sai mesmo assim, só sem o
+ * código: lembrar sem o meio de pagar ainda é melhor do que não lembrar, e a
+ * pessoa responde a mensagem perguntando como pagar.
+ */
+export function saldoAVencerParaHospede(d: DadosDoSaldo) {
+  const pix = d.codigoPix
+    ? `\n\nPix copia e cola:\n\n${d.codigoPix}\n`
+    : "\n\nResponda esta mensagem que te passamos os dados para o pagamento.\n";
+
+  return {
+    assunto: `Saldo da sua reserva · ${d.nomeDaCasa} · ${d.codigo}`,
+    corpo: `Olá, ${d.nome}!
+
+Sua estadia na ${d.nomeDaCasa} começa em ${porExtenso(d.entrada)} — estamos
+preparando tudo por aqui.
+
+Falta o saldo de ${formatarReais(d.saldoCentavos)}, com vencimento em
+${porExtenso(d.vence)}, a véspera da sua chegada.
+${pix}
+Assim que o pagamento cair, confirmamos por aqui. Qualquer dúvida, é só
+responder esta mensagem.
+
+Código da reserva: ${d.codigo}
+
+${d.nomeDaCasa}`,
+  };
+}

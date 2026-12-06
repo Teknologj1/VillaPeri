@@ -23,6 +23,7 @@ export {
   type ResultadoDaDrenagem,
   drenarFila,
   enfileirar,
+  jaNotificado,
   notificacoesDe,
 } from "./service";
 
@@ -34,6 +35,8 @@ export {
   reservaConfirmadaParaAnfitriao,
   reservaConfirmadaParaHospede,
   solicitacaoParaAnfitriao,
+  type DadosDoSaldo,
+  saldoAVencerParaHospede,
   solicitacaoDescartadaParaHospede,
   solicitacaoParaHospede,
 } from "./textos";

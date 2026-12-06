@@ -5,6 +5,11 @@
  * mostrar sem perguntar ao banco.
  */
 export {
+  type ResultadoDosLembretes,
+  avisarSaldosAVencer,
+} from "./lembretes";
+
+export {
   type Cobranca,
   type DadosDaCobranca,
   type ParteACobrar,
