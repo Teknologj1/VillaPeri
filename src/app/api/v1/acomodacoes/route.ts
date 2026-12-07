@@ -20,6 +20,19 @@ export const GET = rota({
     const base = (process.env.NEXT_PUBLIC_URL_SITE ?? "").replace(/\/$/, "");
 
     return {
+      /*
+        Dito na resposta, e não só na persona.
+
+        A secretária respondeu "6 camas" a um hóspede no dia em que esta rota
+        já devolvia 7 — conferido no registro da chamada. Ou seja: ela chamou
+        a ferramenta e respondeu pela memória mesmo assim. A persona que pede
+        para não fazer isso é um texto que o parceiro pode não ter colado; a
+        resposta da API, ele não tem como não receber.
+      */
+      aviso:
+        "Responda com os números desta resposta, e não com os que você já " +
+        "tiver visto antes: eles mudam no cadastro da casa e esta é a única " +
+        "fonte certa. Se a sua memória discordar daqui, aqui está certo.",
       casa: {
         nome: propriedade.nome,
         chamada: CASA.chamada,

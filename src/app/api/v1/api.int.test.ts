@@ -40,7 +40,9 @@ import { politicaCancelamento, regraTarifa } from "@/modules/tarifas/schema";
 import { POST as disponibilidade } from "./disponibilidade/route";
 import { POST as criarPreReserva } from "./pre-reservas/route";
 import { GET as consultarReserva } from "./reservas/[codigo]/route";
+import { GET as acomodacoes } from "./acomodacoes/route";
 import { GET as cobranca } from "./reservas/[codigo]/cobranca/route";
+import { GET as politicas } from "./politicas/route";
 import { POST as transferir } from "./transferir/route";
 
 config({ path: [".env.local", ".env"], quiet: true });
@@ -773,5 +775,42 @@ describe("obter_cobranca", () => {
     );
     expect(r.status).toBe(409);
     expect((await r.json()).erro.codigo).toBe("sem_chave_pix");
+  });
+});
+
+describe("as rotas de consulta avisam para não responder de memória", () => {
+  /*
+    Não é zelo: é um defeito observado.
+
+    Em produção a secretária chamou `obter_acomodacoes`, recebeu `camas: 7` — o
+    número está no registro da chamada — e respondeu "6 camas" ao hóspede. Ela
+    tem 6 na memória de quando o cadastro dizia 6. Chamar a ferramenta não a fez
+    usar a resposta.
+
+    O aviso é o único pedaço de texto que o parceiro não pode deixar de colar,
+    porque não é ele quem cola: vem dentro da resposta. Estes testes existem
+    para que ninguém o remova por parecer ruído.
+  */
+  it("obter_acomodacoes devolve o aviso junto com os números", async () => {
+    const r = await acomodacoes(
+      pedido("/acomodacoes", undefined, { metodo: "GET" }),
+    );
+    expect(r.status).toBe(200);
+
+    const corpo = await r.json();
+    expect(corpo.aviso).toMatch(/desta resposta/i);
+    expect(corpo.aviso).toMatch(/memória/i);
+    // E os números que o aviso manda usar estão mesmo aqui.
+    expect(typeof corpo.casa.camas).toBe("number");
+    expect(typeof corpo.casa.capacidade).toBe("number");
+  });
+
+  it("obter_politicas devolve o aviso junto com os prazos", async () => {
+    const r = await politicas(pedido("/politicas", undefined, { metodo: "GET" }));
+    expect(r.status).toBe(200);
+
+    const corpo = await r.json();
+    expect(corpo.aviso).toMatch(/desta resposta/i);
+    expect(corpo.aviso).toMatch(/memória/i);
   });
 });
