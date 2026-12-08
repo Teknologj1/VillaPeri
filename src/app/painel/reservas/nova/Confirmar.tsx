@@ -18,6 +18,8 @@ export type Contexto = {
   unidades: Unidade[];
   /** O desconto que este perfil concede sozinho, em percentual. */
   limiteDeDesconto: number;
+  /** O desconto já cotado acima, em percentual. Editado lá, não aqui. */
+  desconto: number;
   solicitacaoId?: string;
   prefill?: {
     nome?: string;
@@ -152,26 +154,19 @@ export function Confirmar({ ctx }: { ctx: Contexto }) {
           </select>
         </div>
 
-        <div>
-          <label htmlFor="descontoPercentual" className={ROTULO}>
-            Desconto (%)
-          </label>
-          <input
-            id="descontoPercentual"
-            name="descontoPercentual"
-            type="number"
-            min={0}
-            max={100}
-            step="0.5"
-            defaultValue={0}
-            className={CAMPO}
-          />
-          <p className="mt-1.5 text-xs text-tinta-suave">
-            {ctx.limiteDeDesconto > 0
-              ? `Até ${ctx.limiteDeDesconto}% o seu perfil concede sozinho. Acima disso a reserva nasce aguardando aprovação — ela segura a data do mesmo jeito.`
-              : "Seu perfil não concede desconto sozinho: qualquer valor aqui faz a reserva nascer aguardando aprovação."}
-          </p>
-        </div>
+        {/*
+          O desconto subiu para o formulário de cotar: aqui ele só viaja.
+
+          Um campo editável nos dois lugares seria duas respostas para a mesma
+          pergunta — a tabela mostrando um total e o formulário gravando outro
+          —, e quem atende leria o número de cima enquanto o sistema usaria o
+          de baixo.
+        */}
+        <input
+          type="hidden"
+          name="descontoPercentual"
+          value={ctx.desconto}
+        />
 
         <div className="sm:col-span-2">
           <label htmlFor="observacoes" className={ROTULO}>

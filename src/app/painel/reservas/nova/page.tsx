@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 
-import { comoNoite } from "@/lib/data";
+import { SeletorDePeriodo } from "@/app/_componentes/SeletorDePeriodo";
+import { env } from "@/env";
+import { comoNoite, hojeNaPropriedade } from "@/lib/data";
 
 import { Cotacao, type Pedido } from "./Cotacao";
 
@@ -33,6 +36,17 @@ function inteiro(valor: string | string[] | undefined, padrao: number): number {
 }
 
 /**
+ * O desconto aceita meio por cento, então não passa por `inteiro`.
+ *
+ * Fora de 0–100 vira 0 em vez de recusar a cotação: um dedo escorregado no
+ * número não deve apagar as datas que a recepção acabou de digitar.
+ */
+function percentual(valor: string | string[] | undefined): number {
+  const n = Number(um(valor));
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : 0;
+}
+
+/**
  * Formulário e cotação juntos, como no simulador.
  *
  * O formulário lê `searchParams` para manter as datas depois de cotar, e ler
@@ -44,53 +58,45 @@ async function Conteudo({
 }: {
   searchParams: PageProps<"/painel/reservas/nova">["searchParams"];
 }) {
+  // Ler o relógio numa página pré-renderizável exige `connection()` antes:
+  // sem isto "hoje" congelaria no dia do deploy, e o calendário abriria no mês
+  // errado meses depois. O Suspense que já envolve este componente é a outra
+  // metade da regra.
+  await connection();
+
   const q = await searchParams;
 
   const entrada = noite(q.entrada);
   const saida = noite(q.saida);
   const adultos = inteiro(q.adultos, 2);
   const criancas = inteiro(q.criancas, 0);
+  const desconto = percentual(q.desconto);
   const solicitacaoId = um(q.solicitacao);
+  const hoje = hojeNaPropriedade(env.TZ_PROPRIEDADE);
 
   const pedido: Pedido | null =
     entrada && saida
-      ? { entrada, saida, adultos, criancas, solicitacaoId }
+      ? { entrada, saida, adultos, criancas, desconto, solicitacaoId }
       : null;
 
   return (
     <>
       {/* Por GET: a cotação fica na URL, dá para recarregar e mandar o link
           para um colega conferir antes de fechar. */}
-      <form className="mt-8 grid gap-4 sm:grid-cols-4">
+      <form className="mt-8 grid gap-4 sm:grid-cols-5">
         {solicitacaoId && (
           <input type="hidden" name="solicitacao" value={solicitacaoId} />
         )}
-        <div>
-          <label htmlFor="entrada" className="block text-sm font-medium">
-            Entrada
-          </label>
-          <input
-            id="entrada"
-            name="entrada"
-            type="date"
-            required
-            defaultValue={entrada}
-            className={CAMPO}
-          />
-        </div>
-        <div>
-          <label htmlFor="saida" className="block text-sm font-medium">
-            Saída
-          </label>
-          <input
-            id="saida"
-            name="saida"
-            type="date"
-            required
-            defaultValue={saida}
-            className={CAMPO}
-          />
-        </div>
+        {/* Ocupa a largura dos dois campos que substituiu: o seletor abre um
+            calendário e preenche `entrada` e `saida` de uma vez. Aqui não há
+            `aPartirDe` — a recepção lança reserva de hóspede que já chegou. */}
+        <SeletorDePeriodo
+          entrada={entrada}
+          saida={saida}
+          hoje={hoje}
+          obrigatorio
+          className="sm:col-span-2"
+        />
         <div>
           <label htmlFor="adultos" className="block text-sm font-medium">
             Adultos
@@ -120,7 +126,31 @@ async function Conteudo({
             className={CAMPO}
           />
         </div>
-        <div className="sm:col-span-4">
+        {/*
+          O desconto cota JUNTO, e não lá embaixo com o cadastro do hóspede.
+
+          Ele estava no formulário de confirmar, depois da tabela de valores.
+          Quem atende por telefone precisa dizer quanto fica COM o desconto
+          antes de criar a reserva, e dali não dava: o número só aparecia
+          depois de gravar. Aqui ele entra na conta antes, e a tabela abaixo
+          mostra a linha.
+        */}
+        <div>
+          <label htmlFor="desconto" className="block text-sm font-medium">
+            Desconto (%)
+          </label>
+          <input
+            id="desconto"
+            name="desconto"
+            type="number"
+            min={0}
+            max={100}
+            step="0.5"
+            defaultValue={desconto}
+            className={CAMPO}
+          />
+        </div>
+        <div className="sm:col-span-5">
           <button
             type="submit"
             className="rounded-full border border-borda px-7 py-3 font-medium transition-colors hover:border-vinho/40"

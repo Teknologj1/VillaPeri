@@ -139,6 +139,68 @@ describe("noites ocupadas", () => {
   });
 });
 
+describe("o que a recepção ainda pode gravar", () => {
+  /*
+    `unidadesLivres` responde "o que posso oferecer segundo as regras" e
+    `unidadesSemConflito` responde "o que o banco aceitaria gravar". Separar as
+    duas é o que permite a casa decidir que a recepção fecha uma exceção —
+    duas noites num feriado de mínimo três, combinado com o proprietário —
+    enquanto a RIIA e o site continuam obedecendo à regra.
+
+    Antes disto a lista era uma só, e a recepção ficava impedida junto.
+  */
+  const minimo3 = regra({
+    id: "min3",
+    nome: "Feriado prolongado",
+    propriedadeId: PROP,
+    minimoDiarias: 3,
+  });
+
+  it("abaixo do mínimo: nada a oferecer, mas há o que gravar", () => {
+    const o = ofertaDe(
+      consulta({
+        pedido: { entrada: "2026-12-11", saida: "2026-12-13", adultos: 2, criancas: 0 },
+        regras: [minimo3],
+      }),
+      CHALE,
+    );
+    expect(o.disponivel).toBe(false);
+    expect(o.unidadesLivres).toEqual([]);
+    // As duas unidades do tipo estão fisicamente vagas.
+    expect(o.unidadesSemConflito).toEqual(["chale-1", "chale-2"]);
+  });
+
+  it("noite ocupada: a unidade sai das DUAS listas", () => {
+    const o = ofertaDe(
+      consulta({
+        ocupadas: [
+          { unidadeId: "chale-1", noite: "2026-12-12" },
+          { unidadeId: "chale-2", noite: "2026-12-12" },
+        ],
+      }),
+      CHALE,
+    );
+    // Desta não há exceção: é a chave única do banco, e nem a recepção passa.
+    expect(o.unidadesSemConflito).toEqual([]);
+    expect(o.unidadesLivres).toEqual([]);
+  });
+
+  it("sem regra barrada, as duas listas dizem o mesmo", () => {
+    const o = ofertaDe(consulta(), CHALE);
+    expect(o.disponivel).toBe(true);
+    expect(o.unidadesSemConflito).toEqual(o.unidadesLivres);
+  });
+
+  it("uma ocupada e outra livre: a livre fica nas duas", () => {
+    const o = ofertaDe(
+      consulta({ ocupadas: [{ unidadeId: "chale-1", noite: "2026-12-12" }] }),
+      CHALE,
+    );
+    expect(o.unidadesSemConflito).toEqual(["chale-2"]);
+    expect(o.unidadesLivres).toEqual(["chale-2"]);
+  });
+});
+
 describe("mínimo de diárias", () => {
   const minimo3 = regra({ id: "min3", nome: "Feriado prolongado", propriedadeId: PROP, minimoDiarias: 3 });
 

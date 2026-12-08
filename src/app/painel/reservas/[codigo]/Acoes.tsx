@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 
+import { SeletorDePeriodo } from "@/app/_componentes/SeletorDePeriodo";
 import { ACAO_PARA, type StatusReserva } from "@/modules/reservas/cliente";
 
 import {
@@ -381,30 +382,15 @@ export function Variacoes({
         )}
 
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
-          <div>
-            <label htmlFor="nova-entrada" className="block text-sm font-medium">
-              Entrada
-            </label>
-            <input
-              id="nova-entrada"
-              name="entrada"
-              type="date"
-              defaultValue={entrada}
-              className={CAMPO}
-            />
-          </div>
-          <div>
-            <label htmlFor="nova-saida" className="block text-sm font-medium">
-              Saída
-            </label>
-            <input
-              id="nova-saida"
-              name="saida"
-              type="date"
-              defaultValue={saida}
-              className={CAMPO}
-            />
-          </div>
+          {/* Remarcar é mover o período inteiro: um calendário mostra as
+              novas noites juntas, o que dois campos soltos não mostravam. */}
+          <SeletorDePeriodo
+            entrada={entrada}
+            saida={saida}
+            rotulo="Novas datas"
+            obrigatorio
+            className="sm:col-span-2"
+          />
           <div>
             <label htmlFor="nova-unidade" className="block text-sm font-medium">
               Unidade
