@@ -130,14 +130,26 @@ async function Conteudo() {
               >
                 <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                   <span className="font-medium">
-                    {c.nome ?? formatarTelefone(c.telefone)}
+                    {c.nome ??
+                      (c.telefone ? formatarTelefone(c.telefone) : "Sem nome")}
                   </span>
-                  <a
-                    href={`https://wa.me/${c.telefone}`}
-                    className="text-sm text-vinho hover:underline"
-                  >
-                    {formatarTelefone(c.telefone)}
-                  </a>
+                  {/*
+                    Transferência sem telefone é possível: a conversa pode ter
+                    nascido numa consulta, que não leva telefone. Mostrar um
+                    link para "wa.me/null" seria pior do que não mostrar link.
+                  */}
+                  {c.telefone ? (
+                    <a
+                      href={`https://wa.me/${c.telefone}`}
+                      className="text-sm text-vinho hover:underline"
+                    >
+                      {formatarTelefone(c.telefone)}
+                    </a>
+                  ) : (
+                    <span className="text-sm text-tinta-suave">
+                      telefone ainda não informado
+                    </span>
+                  )}
                   <span className="ml-auto text-sm text-tinta-suave">
                     {c.transferidaEm &&
                       formatarInstante(c.transferidaEm, env.TZ_PROPRIEDADE)}

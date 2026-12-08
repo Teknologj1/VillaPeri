@@ -27,6 +27,12 @@ export const GET = rota({
     const sinal = propriedade.sinalPontosBase / 100;
 
     return {
+      // Mesmo motivo de `obter_acomodacoes`: a secretária já respondeu número
+      // de cadastro pela memória, com a resposta certa na mão.
+      aviso:
+        "Responda com os números desta resposta, e não com os que você já " +
+        "tiver visto antes: eles mudam no cadastro da casa e esta é a única " +
+        "fonte certa. Se a sua memória discordar daqui, aqui está certo.",
       horarios: {
         checkin,
         checkout,

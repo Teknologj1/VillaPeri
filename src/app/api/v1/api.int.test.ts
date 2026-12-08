@@ -37,10 +37,13 @@ import {
 } from "@/modules/riia/schema";
 import { politicaCancelamento, regraTarifa } from "@/modules/tarifas/schema";
 
+import { CABECALHO_CONVERSA } from "./_nucleo";
 import { POST as disponibilidade } from "./disponibilidade/route";
 import { POST as criarPreReserva } from "./pre-reservas/route";
 import { GET as consultarReserva } from "./reservas/[codigo]/route";
+import { GET as acomodacoes } from "./acomodacoes/route";
 import { GET as cobranca } from "./reservas/[codigo]/cobranca/route";
+import { GET as politicas } from "./politicas/route";
 import { POST as transferir } from "./transferir/route";
 
 config({ path: [".env.local", ".env"], quiet: true });
@@ -186,7 +189,12 @@ afterAll(async () => {
 function pedido(
   caminho: string,
   corpo: unknown,
-  opcoes: { chave?: string | null; idempotencia?: string; metodo?: string } = {},
+  opcoes: {
+    chave?: string | null;
+    idempotencia?: string;
+    metodo?: string;
+    conversaExterna?: string;
+  } = {},
 ): NextRequest {
   const cabecalhos: Record<string, string> = {
     "Content-Type": "application/json",
@@ -194,6 +202,9 @@ function pedido(
   const chave = opcoes.chave === undefined ? chaveNivel2 : opcoes.chave;
   if (chave) cabecalhos.Authorization = `Bearer ${chave}`;
   if (opcoes.idempotencia) cabecalhos["Idempotency-Key"] = opcoes.idempotencia;
+  if (opcoes.conversaExterna) {
+    cabecalhos[CABECALHO_CONVERSA] = opcoes.conversaExterna;
+  }
 
   return new NextRequest(`http://teste.local/api/v1${caminho}`, {
     method: opcoes.metodo ?? "POST",
@@ -671,6 +682,201 @@ describe("trilha de ações", () => {
 
 // ---------------------------------------------------------------------------
 
+describe("identificador de conversa do parceiro", () => {
+  /*
+    O que isto resolve, em uma frase: as ferramentas de consulta não levam
+    telefone, então até aqui a conversa só nascia na primeira chamada que
+    levasse — e `acao_riia.conversa_id` ficava nulo justamente nas chamadas que
+    a gente precisava rastrear. Levantar por que a secretária não consultou o
+    calendário virou cruzar horários na mão.
+  */
+  it("abre conversa numa consulta sem telefone, e liga a chamada a ela", async () => {
+    const r = await acomodacoes(
+      pedido("/acomodacoes", undefined, {
+        metodo: "GET",
+        conversaExterna: "disp-abc-123",
+      }),
+    );
+    expect(r.status).toBe(200);
+
+    const [c] = await dbOwner
+      .select()
+      .from(conversa)
+      .where(eq(conversa.anfitriaoId, anfitriaoId));
+    expect(c!.idExterno).toBe("disp-abc-123");
+    expect(c!.telefone).toBeNull();
+
+    const [acao] = await dbOwner
+      .select()
+      .from(acaoRiia)
+      .where(eq(acaoRiia.anfitriaoId, anfitriaoId));
+    expect(acao!.conversaId).toBe(c!.id);
+  });
+
+  it("o telefone que chega depois entra na MESMA conversa", async () => {
+    // Primeiro a consulta, sem telefone.
+    await acomodacoes(
+      pedido("/acomodacoes", undefined, {
+        metodo: "GET",
+        conversaExterna: "disp-mesma",
+      }),
+    );
+    // Depois a cotação, com telefone, mesmo id de conversa.
+    await disponibilidade(
+      pedido(
+        "/disponibilidade",
+        { entrada: ENTRADA, saida: SAIDA, adultos: 2, telefone: "(62) 98888-7777" },
+        { conversaExterna: "disp-mesma" },
+      ),
+    );
+
+    const conversas = await dbOwner
+      .select()
+      .from(conversa)
+      .where(eq(conversa.anfitriaoId, anfitriaoId));
+
+    // UMA conversa, não duas. Se este teste falhar com 2, o atendimento
+    // aparece partido no painel e a recepção assume metade do fio.
+    expect(conversas).toHaveLength(1);
+    expect(conversas[0]!.idExterno).toBe("disp-mesma");
+    expect(conversas[0]!.telefone).toBe("5562988887777");
+  });
+
+  it("anexa o id do parceiro à conversa que já existia pelo telefone", async () => {
+    await disponibilidade(
+      pedido("/disponibilidade", {
+        entrada: ENTRADA,
+        saida: SAIDA,
+        adultos: 2,
+        telefone: "(62) 98888-7777",
+      }),
+    );
+    await disponibilidade(
+      pedido(
+        "/disponibilidade",
+        { entrada: ENTRADA, saida: SAIDA, adultos: 2, telefone: "(62) 98888-7777" },
+        { conversaExterna: "disp-chegou-depois" },
+      ),
+    );
+
+    const conversas = await dbOwner
+      .select()
+      .from(conversa)
+      .where(eq(conversa.anfitriaoId, anfitriaoId));
+    expect(conversas).toHaveLength(1);
+    expect(conversas[0]!.idExterno).toBe("disp-chegou-depois");
+  });
+
+  it("com as duas conversas já abertas, o telefone ganha", async () => {
+    /*
+      O caso que importa, e que meu primeiro teste não cobria: PRECISA haver
+      duas linhas separadas para a precedência existir. Sem isso, invertê-la no
+      código não muda nada e o teste passa de qualquer jeito — conferido
+      invertendo de propósito.
+
+      O telefone ganha porque é com ele que `consultar_reserva` decide se quem
+      pergunta é o titular. Trocar a conversa do titular por outra, achada por
+      um rótulo que o parceiro escolhe, seria mover a identidade para fora da
+      nossa mão.
+    */
+    await acomodacoes(
+      pedido("/acomodacoes", undefined, {
+        metodo: "GET",
+        conversaExterna: "disp-orfa",
+      }),
+    );
+    await disponibilidade(
+      pedido("/disponibilidade", {
+        entrada: ENTRADA,
+        saida: SAIDA,
+        adultos: 2,
+        telefone: "(62) 98888-7777",
+      }),
+    );
+
+    const antes = await dbOwner
+      .select()
+      .from(conversa)
+      .where(eq(conversa.anfitriaoId, anfitriaoId));
+    expect(antes).toHaveLength(2);
+    const doTelefone = antes.find((c) => c.telefone !== null)!;
+    const daConsulta = antes.find((c) => c.idExterno === "disp-orfa")!;
+    expect(doTelefone.id).not.toBe(daConsulta.id);
+
+    // Agora a chamada que traz as duas identidades, apontando para linhas
+    // diferentes.
+    await disponibilidade(
+      pedido(
+        "/disponibilidade",
+        { entrada: ENTRADA, saida: SAIDA, adultos: 2, telefone: "(62) 98888-7777" },
+        { conversaExterna: "disp-orfa" },
+      ),
+    );
+
+    const acoes = await dbOwner
+      .select()
+      .from(acaoRiia)
+      .where(eq(acaoRiia.anfitriaoId, anfitriaoId));
+    const ultima = acoes.sort(
+      (a, b) => a.criadoEm.getTime() - b.criadoEm.getTime(),
+    )[acoes.length - 1]!;
+    expect(ultima.conversaId).toBe(doTelefone.id);
+
+    // E nenhuma das duas linhas rouba a identidade da outra: o id do parceiro
+    // já está tomado, então não é anexado, e a órfã continua sem telefone.
+    const depois = await dbOwner
+      .select()
+      .from(conversa)
+      .where(eq(conversa.anfitriaoId, anfitriaoId));
+    expect(depois).toHaveLength(2);
+    expect(depois.find((c) => c.id === doTelefone.id)!.idExterno).toBeNull();
+    expect(depois.find((c) => c.id === daConsulta.id)!.telefone).toBeNull();
+  });
+
+  it("a recusa também fica na conversa", async () => {
+    // Entrada inválida: data fora do formato que a rota exige.
+    const r = await disponibilidade(
+      pedido(
+        "/disponibilidade",
+        { entrada: "31/12", saida: "02/01", adultos: 2 },
+        { conversaExterna: "disp-recusa" },
+      ),
+    );
+    expect(r.status).toBe(422);
+
+    const [acao] = await dbOwner
+      .select()
+      .from(acaoRiia)
+      .where(eq(acaoRiia.anfitriaoId, anfitriaoId));
+    expect(acao!.statusHttp).toBe(422);
+    // A chamada que deu errado é a que mais interessa ter conversa.
+    expect(acao!.conversaId).not.toBeNull();
+  });
+
+  it("cabeçalho em branco vale como ausente, e não abre conversa vazia", async () => {
+    /*
+      Fixa o contrato, e não um defeito: hoje a string vazia já cai no mesmo
+      caminho por ser falsa, então apagar o `length > 0` do núcleo não faz este
+      teste falhar — conferido. Ele existe para o dia em que alguém tratar
+      string vazia como presente.
+    */
+    await acomodacoes(
+      pedido("/acomodacoes", undefined, {
+        metodo: "GET",
+        conversaExterna: "   ",
+      }),
+    );
+
+    const conversas = await dbOwner
+      .select()
+      .from(conversa)
+      .where(eq(conversa.anfitriaoId, anfitriaoId));
+    expect(conversas).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+
 describe("limite por minuto", () => {
   it("devolve 429 com Retry-After ao passar do teto", async () => {
     const curta = await withTenant(anfitriaoId, (tx) =>
@@ -773,5 +979,42 @@ describe("obter_cobranca", () => {
     );
     expect(r.status).toBe(409);
     expect((await r.json()).erro.codigo).toBe("sem_chave_pix");
+  });
+});
+
+describe("as rotas de consulta avisam para não responder de memória", () => {
+  /*
+    Não é zelo: é um defeito observado.
+
+    Em produção a secretária chamou `obter_acomodacoes`, recebeu `camas: 7` — o
+    número está no registro da chamada — e respondeu "6 camas" ao hóspede. Ela
+    tem 6 na memória de quando o cadastro dizia 6. Chamar a ferramenta não a fez
+    usar a resposta.
+
+    O aviso é o único pedaço de texto que o parceiro não pode deixar de colar,
+    porque não é ele quem cola: vem dentro da resposta. Estes testes existem
+    para que ninguém o remova por parecer ruído.
+  */
+  it("obter_acomodacoes devolve o aviso junto com os números", async () => {
+    const r = await acomodacoes(
+      pedido("/acomodacoes", undefined, { metodo: "GET" }),
+    );
+    expect(r.status).toBe(200);
+
+    const corpo = await r.json();
+    expect(corpo.aviso).toMatch(/desta resposta/i);
+    expect(corpo.aviso).toMatch(/memória/i);
+    // E os números que o aviso manda usar estão mesmo aqui.
+    expect(typeof corpo.casa.camas).toBe("number");
+    expect(typeof corpo.casa.capacidade).toBe("number");
+  });
+
+  it("obter_politicas devolve o aviso junto com os prazos", async () => {
+    const r = await politicas(pedido("/politicas", undefined, { metodo: "GET" }));
+    expect(r.status).toBe(200);
+
+    const corpo = await r.json();
+    expect(corpo.aviso).toMatch(/desta resposta/i);
+    expect(corpo.aviso).toMatch(/memória/i);
   });
 });

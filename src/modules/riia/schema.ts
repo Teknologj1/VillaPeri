@@ -91,8 +91,28 @@ export const conversa = pgTable(
     ...colunasBase,
     anfitriaoId: anfitriaoId().references(() => anfitriao.id),
 
-    /** Só dígitos, com código do país. */
-    telefone: text("telefone").notNull(),
+    /*
+      Só dígitos, com código do país — e OPCIONAL.
+
+      Era obrigatório, e isso impedia a conversa de existir antes da primeira
+      ferramenta que leva telefone. Como as de consulta (`obter_acomodacoes`,
+      `obter_politicas`, `buscar_disponibilidade`) não levam, toda chamada de
+      conversa real chegava sem conversa, e `acao_riia.conversa_id` ficava
+      nulo: não havia como ligar uma chamada ao atendimento em que ela
+      aconteceu. Diagnóstico virava trabalho de cruzar horário.
+    */
+    telefone: text("telefone"),
+
+    /*
+      O identificador que o parceiro usa para a mesma conversa.
+
+      A DisparaAI mandou perguntando por um cabeçalho para isto, e tem razão:
+      é o único jeito de as duas pontas falarem da mesma conversa. Fica no
+      cabeçalho `X-Conversa-Externa`, nunca no corpo — não é dado do hóspede,
+      é metadado de transporte.
+    */
+    idExterno: text("id_externo"),
+
     nome: text("nome"),
 
     hospedeId: uuid("hospede_id").references(() => hospede.id),
@@ -109,7 +129,13 @@ export const conversa = pgTable(
     assumidaEm: timestamp("assumida_em", { withTimezone: true }),
   },
   (t) => [
+    /*
+      Índice único com coluna anulável: o Postgres deixa passar vários NULL,
+      que é exatamente o que se quer. Duas conversas sem telefone não colidem
+      entre si, e duas com o mesmo telefone continuam proibidas.
+    */
     uniqueIndex("conversa_telefone_unica").on(t.anfitriaoId, t.telefone),
+    uniqueIndex("conversa_id_externo_unico").on(t.anfitriaoId, t.idExterno),
     index("conversa_transferida_idx").on(t.anfitriaoId, t.transferidaEm),
     politicaAnfitriao("conversa_isolamento"),
   ],
