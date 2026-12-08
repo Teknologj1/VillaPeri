@@ -2,6 +2,7 @@ import { CASA, PRECOS } from "@/modules/conteudo";
 
 import { Cabecalho } from "./_componentes/Cabecalho";
 import { Rodape } from "./_componentes/Rodape";
+import { WhatsAppFlutuante } from "./_componentes/WhatsAppFlutuante";
 
 /**
  * Dados estruturados de hospedagem.
@@ -54,6 +55,7 @@ export default function LayoutDoSite({ children }: LayoutProps<"/">) {
         <main className="flex-1">{children}</main>
         <Rodape />
       </div>
+      <WhatsAppFlutuante />
     </>
   );
 }
