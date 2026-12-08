@@ -7,6 +7,13 @@
 export {
   type ResultadoDosLembretes,
   avisarSaldosAVencer,
+  // Fase 2 — as outras varreduras diárias.
+  type ResultadoDaVarredura,
+  type ResultadoDasPreReservas,
+  agradecerEstadias,
+  avisarChegadasDeHoje,
+  avisarPreReservasAVencer,
+  lembrarChegadas,
   enviarCobrancaAoHospede,
 } from "./lembretes";
 

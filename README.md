@@ -167,8 +167,11 @@ ninguém fica sabendo.
 ## Documentação
 
 A especificação funcional completa (escopo, perfis, fluxos, regras de tarifa,
-RIIA, marketplace e roadmap em fases) está no documento do projeto. Este
-repositório implementa a **Fase 1A**: núcleo e site.
+RIIA, marketplace e roadmap em fases) está no documento do projeto.
+
+- [`docs/roadmap.md`](docs/roadmap.md) — o estado de execução: o que está
+  publicado, o que ficou aberto e o que entra na próxima fase, conferido
+  contra produção e não contra memória. **Fases 1A e 1B publicadas.**
 
 Para a integração com a secretária de IA:
 

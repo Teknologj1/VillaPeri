@@ -220,13 +220,28 @@ inválido, hóspede bloqueou —, respondam `4xx` com um texto curto no corpo. E
 | `evento` | Quando | Para quem |
 | --- | --- | --- |
 | `solicitacao.criada` | Alguém pede reserva pelo site | Hóspede e anfitrião |
+| `solicitacao.descartada` | A recepção recusa um pedido do site | Hóspede |
 | `reserva.confirmada` | A recepção confirma a reserva | Hóspede e anfitrião |
 | `fnrh.link_enviado` | Link da ficha de registro de hóspedes | Hóspede |
+| `saldo.a_vencer` | Saldo a pagar com o check-in se aproximando | Hóspede |
+| `pre_reserva.a_vencer` | A pré-reserva está a poucas horas de cair | Hóspede |
+| `chegada.lembrete` | Véspera da chegada: horário, endereço e saldo | Hóspede |
+| `checkin.hoje` | Quem chega hoje | Anfitrião |
+| `checkout.concluido` | Um dia depois da saída: agradecimento e avaliação | Hóspede |
+| `reserva.cancelada` | A reserva foi cancelada, com o que se devolve | Hóspede e anfitrião |
 
-Na fase 2 entram, por este mesmo endpoint: pré-reserva perto de vencer, saldo
-a pagar, lembrete de chegada, check-in hoje, check-out concluído (agradecimento
-e pedido de avaliação) e reserva cancelada. **Nenhum evento novo muda o
-contrato acima** — só aparece um `evento` diferente.
+Os cinco últimos são da fase 2 e entraram todos de uma vez. **Nenhum deles
+muda o contrato acima** — o corpo é o mesmo, só aparece um `evento` diferente.
+
+Dois merecem atenção de vocês:
+
+- **`pre_reserva.a_vencer`** é o de maior valor comercial. Chega poucas horas
+  antes de a pré-reserva cair, já com o Pix do sinal no corpo. Se chegar numa
+  conversa que vocês ainda têm aberta, entregá-lo ali vale mais do que por
+  e-mail: a pessoa responde no mesmo lugar onde combinou tudo.
+- **`checkin.hoje`** vai para o ANFITRIÃO, não para o hóspede. Se vocês
+  roteiam por `para_quem`, este é o único da lista nova que não é mensagem de
+  hóspede.
 
 Tratem `evento` desconhecido entregando a mensagem normalmente. É o
 comportamento certo: o texto já vem pronto.

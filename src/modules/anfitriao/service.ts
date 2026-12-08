@@ -238,6 +238,8 @@ export type PropriedadeParaEditar = {
   whatsappContato?: string | null;
   /** A chave Pix que recebe o sinal e o saldo. */
   chavePix?: string | null;
+  /** Para onde mandar quem saiu, no agradecimento pós-estadia. */
+  linkAvaliacao?: string | null;
   endereco?: string | null;
 };
 

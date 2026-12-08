@@ -116,6 +116,10 @@ const esquemaCondicoes = z.object({
   emailContato: z.union([z.email(), z.literal("")]).optional(),
   whatsappContato: z.string().trim().max(20).optional(),
   chavePix: z.string().trim().max(120).optional(),
+  // URL ou vazio. Validada como URL porque este link vai para o hóspede: um
+  // endereço torto não dá erro aqui, dá uma mensagem que não leva a lugar
+  // nenhum e um agradecimento que parece descuido.
+  linkAvaliacao: z.union([z.url(), z.literal("")]).optional(),
 });
 
 export async function salvarCondicoesDaCasa(
@@ -148,6 +152,7 @@ export async function salvarCondicoesDaCasa(
         whatsappContato: d.whatsappContato?.replace(/\D/g, "") || null,
         // Guardada como foi digitada: cada tipo de chave tem formato próprio.
         chavePix: d.chavePix || null,
+        linkAvaliacao: d.linkAvaliacao || null,
       },
       { tipo: "usuario", id: sessao.usuarioId },
     ),

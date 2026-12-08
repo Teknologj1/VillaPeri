@@ -26,6 +26,19 @@ const ENFILEIRAM = [
     assim que este teste me pegou ao escrevê-la.
   */
   "avisarSaldosAVencer",
+  /*
+    As outras quatro varreduras diárias, pelo mesmo motivo: nascem dentro da
+    rota do cron, que drena na mesma passada. A rota está fora da varredura
+    deste teste, de propósito.
+
+    E este teste as pegou assim que foram escritas — não como erro, mas
+    exigindo a decisão explícita de que são cron e não ação. Era para isso
+    que ele existia.
+  */
+  "avisarPreReservasAVencer",
+  "lembrarChegadas",
+  "avisarChegadasDeHoje",
+  "agradecerEstadias",
   // Esta, sim, é chamada por uma ação do painel — e a ação drena logo depois.
   "enviarCobrancaAoHospede",
 ];

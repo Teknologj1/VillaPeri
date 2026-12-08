@@ -223,6 +223,15 @@ export const propriedade = pgTable(
      */
     chavePix: text("chave_pix"),
 
+    /**
+     * Para onde mandar quem acabou de sair, no agradecimento pós-estadia.
+     *
+     * Normalmente o perfil do Google ou a página da casa no canal. Nulo é
+     * caso normal, não falta: sem link, o agradecimento convida a responder
+     * a própria conversa, e o retorno do hóspede vale por si.
+     */
+    linkAvaliacao: text("link_avaliacao"),
+
     /** Se a propriedade aceita animais de estimação. */
     aceitaPets: boolean("aceita_pets").notNull().default(false),
   },

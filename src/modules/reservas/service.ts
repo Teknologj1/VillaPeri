@@ -10,6 +10,8 @@ import { type Autor, auditar } from "@/modules/auditoria";
 import { NoiteIndisponivelError, liberarNoitesPorOrigem, ocuparNoites } from "@/modules/calendario";
 import {
   enfileirar,
+  reservaCanceladaParaAnfitriao,
+  reservaCanceladaParaHospede,
   reservaConfirmadaParaAnfitriao,
   reservaConfirmadaParaHospede,
   solicitacaoDescartadaParaHospede,
@@ -579,6 +581,13 @@ export async function mudarStatus(
     await avisarConfirmacao(tx, anfitriaoId, reservaId);
   }
 
+  // Só `cancelada`, nunca `no_show`: quem não apareceu não cancelou nada, e
+  // mandar a ele uma confirmação de cancelamento é dar notícia errada do
+  // próprio dinheiro.
+  if (novo === "cancelada") {
+    await avisarCancelamento(tx, anfitriaoId, reservaId, devolucaoCentavos ?? 0);
+  }
+
   await auditar(tx, {
     anfitriaoId,
     entidade: "reserva",
@@ -644,6 +653,76 @@ async function avisarConfirmacao(tx: Tx, anfitriaoId: string, reservaId: string)
   const base = {
     anfitriaoId,
     evento: "reserva.confirmada",
+    referenciaTipo: "reserva",
+    referenciaId: reservaId,
+  };
+
+  await enfileirar(tx, [
+    ...(titular?.email
+      ? [{ ...base, canal: "email" as const, paraQuem: "hospede" as const, destinatario: titular.email, nomeDestinatario: titular.nome, ...paraHospede }]
+      : []),
+    ...(titular?.telefone
+      ? [{ ...base, canal: "whatsapp" as const, paraQuem: "hospede" as const, destinatario: apenasDigitos(titular.telefone), nomeDestinatario: titular.nome, assunto: null, corpo: paraHospede.corpo }]
+      : []),
+    ...(propriedade.emailContato
+      ? [{ ...base, canal: "email" as const, paraQuem: "anfitriao" as const, destinatario: propriedade.emailContato, nomeDestinatario: propriedade.nome, ...paraAnfitriao }]
+      : []),
+    ...(propriedade.whatsappContato
+      ? [{ ...base, canal: "whatsapp" as const, paraQuem: "anfitriao" as const, destinatario: apenasDigitos(propriedade.whatsappContato), nomeDestinatario: propriedade.nome, assunto: null, corpo: paraAnfitriao.corpo }]
+      : []),
+  ]);
+}
+
+/**
+ * Confirma o cancelamento por escrito, para os dois lados.
+ *
+ * Cancelamento sem confirmação escrita é a origem do "mas eu cancelei" três
+ * meses depois — e quem fica sem prova é sempre o hóspede, que não tem
+ * sistema nenhum do lado dele.
+ *
+ * Sem guarda de "já avisei": `cancelada` é estado final, e a tabela de
+ * transições não deixa sair dele. Não há como passar por aqui duas vezes.
+ */
+async function avisarCancelamento(
+  tx: Tx,
+  anfitriaoId: string,
+  reservaId: string,
+  devolucaoCentavos: number,
+) {
+  const [r] = await tx
+    .select()
+    .from(reserva)
+    .where(eq(reserva.id, reservaId))
+    .limit(1);
+  if (!r) return;
+
+  const [titular] = await tx
+    .select()
+    .from(hospede)
+    .where(eq(hospede.id, r.hospedeId))
+    .limit(1);
+  const propriedade = await buscarPropriedade(tx);
+
+  const pagos = await tx
+    .select()
+    .from(pagamento)
+    .where(eq(pagamento.reservaId, reservaId));
+
+  const dados = {
+    codigo: r.codigo,
+    nome: titular?.nome ?? "hóspede",
+    entrada: r.entrada,
+    saida: r.saida,
+    devolucaoCentavos,
+    pagoCentavos: pagos.reduce((soma, p) => soma + p.valorCentavos, 0),
+    nomeDaCasa: propriedade.nome,
+  };
+
+  const paraHospede = reservaCanceladaParaHospede(dados);
+  const paraAnfitriao = reservaCanceladaParaAnfitriao(dados);
+  const base = {
+    anfitriaoId,
+    evento: "reserva.cancelada",
     referenciaTipo: "reserva",
     referenciaId: reservaId,
   };
