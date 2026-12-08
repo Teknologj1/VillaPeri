@@ -72,21 +72,48 @@ async function registrarRecusa(
   statusHttp: number,
   parametros: unknown,
   motivo: Record<string, unknown>,
+  idExterno: string | null = null,
 ): Promise<void> {
   try {
-    await withTenant(chave.anfitriaoId, (tx) =>
-      registrarAcao(tx, chave.anfitriaoId, {
+    await withTenant(chave.anfitriaoId, async (tx) => {
+      // Com o id do parceiro a recusa entra na conversa onde aconteceu. É a
+      // chamada que MAIS interessa ter conversa: a que deu errado.
+      const conversaId = await acharOuCriarConversa(tx, chave.anfitriaoId, {
+        idExterno,
+      });
+      await registrarAcao(tx, chave.anfitriaoId, {
         chaveApiId: chave.id,
-        conversaId: null,
+        conversaId,
         ferramenta,
         parametros: parametros ?? null,
         resultado: motivo,
         statusHttp,
-      }),
-    );
+      });
+    });
   } catch (e) {
     console.error("[api/v1] não consegui registrar a recusa:", e);
   }
+}
+
+/** O cabeçalho pelo qual o parceiro diz de que conversa é a chamada. */
+export const CABECALHO_CONVERSA = "X-Conversa-Externa";
+
+/**
+ * O id da conversa do lado do parceiro, se ele mandou.
+ *
+ * Vem em cabeçalho, e não no corpo, de propósito: não é dado do hóspede nem
+ * parâmetro da ferramenta — é metadado de transporte, e no corpo obrigaria a
+ * mudar o esquema de todas as rotas para aceitar um campo que nenhuma usa.
+ *
+ * Cortado em 200 caracteres e limpo de controle: é texto de terceiro que vai
+ * para dentro de um índice único. Em branco vale como ausente, porque um
+ * cabeçalho vazio é descuido de quem envia, não uma conversa chamada "".
+ */
+function idDaConversaExterna(requisicao: NextRequest): string | null {
+  const bruto = requisicao.headers.get(CABECALHO_CONVERSA);
+  if (!bruto) return null;
+  const limpo = bruto.replace(/[\x00-\x1f\x7f]/g, "").trim().slice(0, 200);
+  return limpo.length > 0 ? limpo : null;
 }
 
 export type ContextoDaChamada = {
@@ -136,15 +163,20 @@ export function rota<E>(opcoes: Opcoes<E>) {
     }
 
     const { chave } = reconhecida;
+    const idExterno = idDaConversaExterna(requisicao);
 
     if (!podeUsar(chave, opcoes.ferramenta)) {
       // Diz QUAL das duas trancas fechou — escopo da chave ou nível da conta —
       // porque a correção é em lugares diferentes.
       const mensagem = motivoDaNegativa(chave, opcoes.ferramenta);
-      await registrarRecusa(chave, opcoes.ferramenta, 403, null, {
-        codigo: "sem_escopo",
-        mensagem,
-      });
+      await registrarRecusa(
+        chave,
+        opcoes.ferramenta,
+        403,
+        null,
+        { codigo: "sem_escopo", mensagem },
+        idExterno,
+      );
       return erro(403, "sem_escopo", mensagem, {
         ferramenta: opcoes.ferramenta,
         nivelDaConta: chave.nivelAutonomia,
@@ -177,9 +209,14 @@ export function rota<E>(opcoes: Opcoes<E>) {
       try {
         bruto = await requisicao.json();
       } catch {
-        await registrarRecusa(chave, opcoes.ferramenta, 400, null, {
-          codigo: "corpo_invalido",
-        });
+        await registrarRecusa(
+          chave,
+          opcoes.ferramenta,
+          400,
+          null,
+          { codigo: "corpo_invalido" },
+          idExterno,
+        );
         return erro(400, "corpo_invalido", "O corpo precisa ser JSON válido.");
       }
     }
@@ -203,10 +240,14 @@ export function rota<E>(opcoes: Opcoes<E>) {
         serviu. É o que transforma "a secretária não consulta o calendário"
         numa frase que se manda ao parceiro com o campo e o motivo.
       */
-      await registrarRecusa(chave, opcoes.ferramenta, 422, bruto, {
-        codigo: "entrada_invalida",
-        problemas,
-      });
+      await registrarRecusa(
+        chave,
+        opcoes.ferramenta,
+        422,
+        bruto,
+        { codigo: "entrada_invalida", problemas },
+        idExterno,
+      );
       return erro(
         422,
         "entrada_invalida",
@@ -259,14 +300,11 @@ export function rota<E>(opcoes: Opcoes<E>) {
       const { resposta, status, conversaId } = await withTenant(
         chave.anfitriaoId,
         async (tx) => {
-          const conversaId = telefone
-            ? await acharOuCriarConversa(
-                tx,
-                chave.anfitriaoId,
-                telefone,
-                nomeDoCorpo(bruto),
-              )
-            : null;
+          const conversaId = await acharOuCriarConversa(
+            tx,
+            chave.anfitriaoId,
+            { telefone, idExterno, nome: nomeDoCorpo(bruto) },
+          );
 
           const saida = await opcoes.executar(analise.data, {
             chave,
@@ -317,17 +355,24 @@ export function rota<E>(opcoes: Opcoes<E>) {
       if (e instanceof ErroDeFerramenta) {
         // Registrado fora da transação que falhou: a de dentro foi desfeita,
         // e sem isto a recusa não apareceria em lugar nenhum.
-        await withTenant(chave.anfitriaoId, (tx) =>
-          registrarAcao(tx, chave.anfitriaoId, {
+        await withTenant(chave.anfitriaoId, async (tx) => {
+          // A transação que falhou levou a conversa embora com ela; resolve de
+          // novo aqui, fora dela.
+          const conversaId = await acharOuCriarConversa(tx, chave.anfitriaoId, {
+            telefone,
+            idExterno,
+            nome: nomeDoCorpo(bruto),
+          });
+          await registrarAcao(tx, chave.anfitriaoId, {
             chaveApiId: chave.id,
-            conversaId: null,
+            conversaId,
             ferramenta: opcoes.ferramenta,
             chaveIdempotencia: chaveIdem,
             parametros: bruto,
             resultado: { codigo: e.codigo, mensagem: e.message },
             statusHttp: e.status,
-          }),
-        ).catch(() => undefined);
+          });
+        }).catch(() => undefined);
 
         return erro(e.status, e.codigo, e.message, e.dados);
       }

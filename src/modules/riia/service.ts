@@ -18,38 +18,94 @@ import { acaoRiia, baseConhecimento, conversa } from "./schema";
 
 export type Conversa = typeof conversa.$inferSelect;
 
+/** Como a conversa é identificada: pelo telefone, pelo id do parceiro, ou ambos. */
+export type IdentidadeDaConversa = {
+  /** Canônico, só dígitos com código do país. */
+  telefone?: string | null;
+  /** O id que o parceiro usa para a mesma conversa (cabeçalho X-Conversa-Externa). */
+  idExterno?: string | null;
+  nome?: string | null;
+};
+
 /**
- * A conversa daquele telefone, criada na primeira mensagem.
+ * A conversa de quem está falando, criada na primeira chamada.
  *
- * O telefone é a identidade do hóspede no WhatsApp: é por ele que
- * `consultar_reserva` decide se quem pergunta é o titular, e é por ele que a
- * recepção reencontra o fio da conversa ao assumir um atendimento.
+ * Duas identidades, com precedência clara: **o telefone manda**. É por ele que
+ * `consultar_reserva` decide se quem pergunta é o titular, então uma conversa
+ * encontrada pelo telefone nunca é trocada por outra.
+ *
+ * O id do parceiro existe porque as ferramentas de consulta não levam
+ * telefone. Antes disto, a conversa só nascia na primeira chamada que levasse
+ * telefone — ou seja, quase nunca — e as chamadas ficavam órfãs. Com o id, a
+ * conversa nasce na primeira consulta e as chamadas seguintes entram nela; ao
+ * chegar o telefone, ele é anexado à MESMA conversa em vez de abrir uma
+ * segunda.
+ *
+ * Devolve `null` quando não veio nenhuma das duas: chamada anônima é melhor
+ * registrada sem conversa do que pendurada numa conversa inventada.
  */
 export async function acharOuCriarConversa(
   tx: Tx,
   anfitriaoId: string,
-  telefone: string,
-  nome?: string | null,
-): Promise<string> {
-  const [existente] = await tx
-    .select({ id: conversa.id })
-    .from(conversa)
-    .where(eq(conversa.telefone, telefone))
-    .limit(1);
+  identidade: IdentidadeDaConversa,
+): Promise<string | null> {
+  const { telefone, idExterno, nome } = identidade;
+  if (!telefone && !idExterno) return null;
 
-  if (existente) {
+  const agora = () => ({ ultimaMensagemEm: new Date(), ...(nome ? { nome } : {}) });
+
+  const porTelefone = telefone
+    ? (
+        await tx
+          .select({ id: conversa.id, idExterno: conversa.idExterno })
+          .from(conversa)
+          .where(eq(conversa.telefone, telefone))
+          .limit(1)
+      )[0]
+    : undefined;
+
+  const porExterno = idExterno
+    ? (
+        await tx
+          .select({ id: conversa.id, telefone: conversa.telefone })
+          .from(conversa)
+          .where(eq(conversa.idExterno, idExterno))
+          .limit(1)
+      )[0]
+    : undefined;
+
+  if (porTelefone) {
+    /*
+      O telefone ganha. Se a linha dele ainda não tem o id do parceiro e esse
+      id está livre, anexa — mas sem derrubar a chamada se não der: o índice
+      único pode recusar porque outra conversa já carrega esse id, e perder a
+      conversa inteira por causa de um rótulo seria trocar o certo pelo
+      bonito.
+    */
+    const podeAnexar = idExterno && !porTelefone.idExterno && !porExterno;
     await tx
       .update(conversa)
-      .set({ ultimaMensagemEm: new Date(), ...(nome ? { nome } : {}) })
-      .where(eq(conversa.id, existente.id));
-    return existente.id;
+      .set({ ...agora(), ...(podeAnexar ? { idExterno } : {}) })
+      .where(eq(conversa.id, porTelefone.id));
+    return porTelefone.id;
+  }
+
+  if (porExterno) {
+    // A conversa nasceu numa consulta sem telefone; agora o telefone chegou.
+    const podeAnexar = telefone && !porExterno.telefone;
+    await tx
+      .update(conversa)
+      .set({ ...agora(), ...(podeAnexar ? { telefone } : {}) })
+      .where(eq(conversa.id, porExterno.id));
+    return porExterno.id;
   }
 
   const [criada] = await tx
     .insert(conversa)
     .values({
       anfitriaoId,
-      telefone,
+      telefone: telefone ?? null,
+      idExterno: idExterno ?? null,
       nome: nome ?? null,
       ultimaMensagemEm: new Date(),
     })

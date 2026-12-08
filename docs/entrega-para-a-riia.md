@@ -18,6 +18,7 @@ Este aqui é o que se entrega.
 | Especificação | `GET /api/v1/openapi.json` — pública, sem chave |
 | Autenticação | `Authorization: Bearer vp_<prefixo>_<segredo>` |
 | Chave de produção | nome `DisparaAI`, nível 2, 60 chamadas por minuto |
+| Conversa (opcional) | `X-Conversa-Externa: <id da conversa do lado de vocês>` |
 
 A chave em si **não está escrita aqui, e não está em lugar nenhum**: o banco
 guarda só o `sha256`. Foi entregue uma vez, por canal direto. Perdida, cria-se
@@ -149,7 +150,39 @@ devolve a mesma reserva, com o mesmo código, em vez de criar duas — é o que 
 conversa do WhatsApp provoca quando reenvia uma mensagem. Mesma chave com
 corpo diferente devolve `409`.
 
-**Limite.** 60 chamadas por minuto nesta chave. Acima disso, `429`.
+**Limite.** 60 chamadas por minuto nesta chave. Acima disso, `429`, com
+`Retry-After` em segundos no cabeçalho. Vale notar agora que a DisparaAI
+consulta o sistema antes de cada resposta: são 3 a 4 chamadas por mensagem do
+hóspede, ou seja o teto dá cerca de 15 mensagens por minuto somando todas as
+conversas. Até hoje o limite nunca foi atingido — não há nenhum `429`
+registrado —, mas subir o teto é mexer num número em `/painel/riia` e vale
+pedir antes de uma temporada cheia.
+
+**Identificador da conversa.** Opcional, em cabeçalho:
+
+```
+X-Conversa-Externa: <o id que a DisparaAI usa para a conversa>
+```
+
+Serve para as duas pontas falarem da mesma conversa. Com ele, toda chamada —
+inclusive as de consulta, que não levam telefone, e inclusive as recusadas —
+fica ligada à conversa em que aconteceu. Sem ele, só as chamadas que levam
+telefone têm conversa, e as outras ficam órfãs: foi o que tornou o diagnóstico
+de 07/12 um trabalho de cruzar horário na mão.
+
+Regras:
+
+- Vai em **cabeçalho**, não no corpo. Não é dado do hóspede nem parâmetro de
+  ferramenta — é metadado de transporte.
+- Qualquer texto até 200 caracteres serve; use o que vocês já têm. Em branco
+  vale como ausente.
+- **O telefone manda.** Quando a chamada traz telefone e id, e cada um aponta
+  para uma conversa diferente, vale a do telefone: é por ele que
+  `consultar_reserva` decide se quem pergunta é o titular.
+- A conversa criada por uma consulta recebe o telefone depois, na primeira
+  chamada que o levar — é a mesma conversa, não uma segunda.
+- A resposta devolve o **nosso** `conversaId` sempre que há conversa, se
+  quiserem guardar o par dos dois lados.
 
 **Erros** vêm sempre no mesmo formato, com código estável e mensagem em
 português:

@@ -183,6 +183,13 @@
       "when": 1796512056295,
       "tag": "0025_chave_pix",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796725329285,
+      "tag": "0026_conversa_do_parceiro",
+      "breakpoints": true
     }
   ]
 }
