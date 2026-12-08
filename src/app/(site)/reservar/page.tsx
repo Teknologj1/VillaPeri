@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 
+import { SeletorDePeriodo } from "@/app/_componentes/SeletorDePeriodo";
+import { env } from "@/env";
+import { hojeNaPropriedade } from "@/lib/data";
 import { CASA, PRECOS } from "@/modules/conteudo";
 
 import { Cotacao, type Pedido } from "./Cotacao";
@@ -28,11 +32,18 @@ async function Conteudo({
 }: {
   searchParams: PageProps<"/reservar">["searchParams"];
 }) {
+  // Ler o relógio numa página pré-renderizável exige `connection()` antes:
+  // sem isto "hoje" congelaria no dia do deploy, e o calendário abriria no mês
+  // errado meses depois. O Suspense que já envolve este componente é a outra
+  // metade da regra.
+  await connection();
+
   const q = await searchParams;
   const entrada = texto(q.entrada);
   const saida = texto(q.saida);
   const adultos = inteiro(q.adultos, 2);
   const criancas = inteiro(q.criancas, 0);
+  const hoje = hojeNaPropriedade(env.TZ_PROPRIEDADE);
 
   const pedido: Pedido | null =
     entrada && saida ? { entrada, saida, adultos, criancas } : null;
@@ -40,32 +51,16 @@ async function Conteudo({
   return (
     <>
       <form className="mt-8 grid gap-4 sm:grid-cols-4">
-        <div>
-          <label htmlFor="entrada" className="block text-sm font-medium">
-            Entrada
-          </label>
-          <input
-            id="entrada"
-            name="entrada"
-            type="date"
-            required
-            defaultValue={entrada}
-            className={CAMPO}
-          />
-        </div>
-        <div>
-          <label htmlFor="saida" className="block text-sm font-medium">
-            Saída
-          </label>
-          <input
-            id="saida"
-            name="saida"
-            type="date"
-            required
-            defaultValue={saida}
-            className={CAMPO}
-          />
-        </div>
+        {/* No site só datas de hoje em diante: pedir cotação para noite que
+            já passou é erro de digitação, não pedido. */}
+        <SeletorDePeriodo
+          entrada={entrada}
+          saida={saida}
+          aPartirDe={hoje}
+          hoje={hoje}
+          obrigatorio
+          className="sm:col-span-2"
+        />
         <div>
           <label htmlFor="adultos" className="block text-sm font-medium">
             Adultos

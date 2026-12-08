@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 
-import { comoNoite } from "@/lib/data";
+import { SeletorDePeriodo } from "@/app/_componentes/SeletorDePeriodo";
+import { env } from "@/env";
+import { comoNoite, hojeNaPropriedade } from "@/lib/data";
 
 import { Cotacao, type Pedido } from "./Cotacao";
 
@@ -55,6 +58,12 @@ async function Conteudo({
 }: {
   searchParams: PageProps<"/painel/reservas/nova">["searchParams"];
 }) {
+  // Ler o relógio numa página pré-renderizável exige `connection()` antes:
+  // sem isto "hoje" congelaria no dia do deploy, e o calendário abriria no mês
+  // errado meses depois. O Suspense que já envolve este componente é a outra
+  // metade da regra.
+  await connection();
+
   const q = await searchParams;
 
   const entrada = noite(q.entrada);
@@ -63,6 +72,7 @@ async function Conteudo({
   const criancas = inteiro(q.criancas, 0);
   const desconto = percentual(q.desconto);
   const solicitacaoId = um(q.solicitacao);
+  const hoje = hojeNaPropriedade(env.TZ_PROPRIEDADE);
 
   const pedido: Pedido | null =
     entrada && saida
@@ -77,32 +87,16 @@ async function Conteudo({
         {solicitacaoId && (
           <input type="hidden" name="solicitacao" value={solicitacaoId} />
         )}
-        <div>
-          <label htmlFor="entrada" className="block text-sm font-medium">
-            Entrada
-          </label>
-          <input
-            id="entrada"
-            name="entrada"
-            type="date"
-            required
-            defaultValue={entrada}
-            className={CAMPO}
-          />
-        </div>
-        <div>
-          <label htmlFor="saida" className="block text-sm font-medium">
-            Saída
-          </label>
-          <input
-            id="saida"
-            name="saida"
-            type="date"
-            required
-            defaultValue={saida}
-            className={CAMPO}
-          />
-        </div>
+        {/* Ocupa a largura dos dois campos que substituiu: o seletor abre um
+            calendário e preenche `entrada` e `saida` de uma vez. Aqui não há
+            `aPartirDe` — a recepção lança reserva de hóspede que já chegou. */}
+        <SeletorDePeriodo
+          entrada={entrada}
+          saida={saida}
+          hoje={hoje}
+          obrigatorio
+          className="sm:col-span-2"
+        />
         <div>
           <label htmlFor="adultos" className="block text-sm font-medium">
             Adultos
