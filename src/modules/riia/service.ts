@@ -2,6 +2,7 @@ import { and, desc, eq, gte, isNotNull, isNull } from "drizzle-orm";
 
 import type { Tx } from "@/db/tenant";
 
+import { ordenarPorRelevancia } from "./busca";
 import { acaoRiia, baseConhecimento, conversa } from "./schema";
 
 /**
@@ -282,36 +283,10 @@ export async function consultarBase(
     )
     .orderBy(baseConhecimento.ordem, baseConhecimento.titulo);
 
-  const termo = filtro.busca?.trim().toLowerCase();
-  const escolhidos = termo
-    ? itens.filter((i) => combina(i, termo))
-    : itens;
+  const termo = filtro.busca?.trim();
+  const escolhidos = termo ? ordenarPorRelevancia(itens, termo) : itens;
 
   return escolhidos.slice(0, filtro.limite ?? 20);
-}
-
-/**
- * Compara sem acento e sem caixa.
- *
- * O hóspede escreve "cachoeira" e o item diz "Cachoeiras"; escreve "pirenopolis"
- * e o item diz "Pirenópolis". Exigir o acento certo numa busca de WhatsApp é
- * garantir que metade das perguntas não ache nada.
- */
-function normalizar(t: string): string {
-  return t
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
-}
-
-function combina(item: ItemDeConhecimento, termo: string): boolean {
-  const alvo = normalizar(termo);
-  const palavras = alvo.split(/\s+/).filter((p) => p.length > 2);
-  const texto = normalizar(
-    `${item.titulo} ${item.texto} ${item.termos.join(" ")}`,
-  );
-  if (palavras.length === 0) return texto.includes(alvo);
-  return palavras.some((p) => texto.includes(p));
 }
 
 /**

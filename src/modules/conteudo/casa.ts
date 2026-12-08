@@ -189,6 +189,87 @@ export const REGRAS_DA_CASA: string[] = [
 ];
 
 /**
+ * As perguntas que chegavam e a Peri não sabia responder.
+ *
+ * Moram aqui, e não soltas no seed, porque são FATOS da casa como qualquer
+ * outro — e porque metade delas é uma negativa. Negativa não documentada é a
+ * pior espécie de lacuna: a assistente não encontra nada, deduz que talvez
+ * tenha, e o hóspede descobre na chegada.
+ *
+ * Quatro vieram do proprietário como "não", e um "não" claro vale mais que
+ * um silêncio: quem precisa de berço prefere saber antes de reservar.
+ */
+export const PERGUNTAS_FREQUENTES: {
+  tema: "pergunta_frequente" | "politica";
+  titulo: string;
+  texto: string;
+  termos: string[];
+}[] = [
+  {
+    tema: "pergunta_frequente",
+    titulo: "Café da manhã",
+    texto:
+      "A casa não oferece café da manhã. A cozinha é completa e tem cafeteira " +
+      "com coador, geladeira, cooktop e forno, então dá para preparar o seu — " +
+      "e o Centro Histórico, a seis minutos de carro, tem onde tomar.",
+    termos: ["cafe da manha", "cafe", "desjejum", "refeicao", "comida", "incluso"],
+  },
+  {
+    tema: "pergunta_frequente",
+    titulo: "Berço e cama extra",
+    texto:
+      "A casa não tem berço nem cama extra. As camas são as das suítes, e a " +
+      "capacidade de cada uma está na descrição dela.",
+    termos: ["berco", "bebe", "crianca pequena", "cama extra", "colchao", "cama de solteiro"],
+  },
+  {
+    tema: "pergunta_frequente",
+    titulo: "Toalhas",
+    texto:
+      "Toalhas de banho são fornecidas nos quartos. Não há toalha de piscina — " +
+      "quem for usar a piscina deve levar a sua.",
+    termos: ["toalha", "toalha de piscina", "piscina", "banho", "levar"],
+  },
+  {
+    tema: "pergunta_frequente",
+    titulo: "Lava-louças",
+    texto:
+      "A casa não tem lava-louças. A cozinha é completa no resto: geladeira e " +
+      "frigobar, cooktop e forno elétrico, airfryer, pratos, talheres e taças.",
+    termos: ["lava loucas", "lavalouca", "maquina de lavar louca", "louca", "cozinha"],
+  },
+  {
+    tema: "pergunta_frequente",
+    titulo: "Sinal de celular e internet",
+    texto:
+      "Pega sinal de celular na casa. Também há Wi-Fi e conexão Ethernet para " +
+      "quem precisa trabalhar.",
+    termos: ["sinal", "celular", "telefone", "operadora", "internet", "wifi", "rede"],
+  },
+  {
+    tema: "pergunta_frequente",
+    titulo: "Acessibilidade",
+    texto:
+      "Sim, a casa recebe hóspede cadeirante. A exceção é a Suíte 03, o " +
+      "Mezanino: é um chalé de dois andares, e a cama de solteiro do mezanino " +
+      "fica no alto de uma escada de madeira. Se precisar de algum detalhe do " +
+      "acesso, fale com a recepção antes de reservar.",
+    // "acessivel" entra à mão porque não alcança "acessibilidade" por
+    // prefixo — e é a palavra que a pessoa escreve.
+    termos: ["acessivel", "acessibilidade", "cadeirante", "cadeira de rodas", "deficiencia", "rampa", "escada", "mobilidade"],
+  },
+  {
+    tema: "politica",
+    titulo: "Horário de silêncio",
+    texto:
+      "O silêncio vale a partir das 22 horas, na casa e na piscina. Durante o " +
+      "dia pedimos bom senso com o volume, e som automotivo é proibido a " +
+      "qualquer hora.",
+    termos: ["silencio", "barulho", "horario", "piscina", "musica", "som", "festa", "22h"],
+  },
+];
+
+/**
  * O que a cidade oferece. Conteúdo próprio, e não copiado de guia turístico:
  * é a base do SEO local e o que a RIIA responde quando perguntam "o que dá
  * para fazer por aí?".
