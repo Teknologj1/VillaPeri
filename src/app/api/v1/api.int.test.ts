@@ -682,6 +682,121 @@ describe("trilha de ações", () => {
 
 // ---------------------------------------------------------------------------
 
+describe("o contrato que mandei ao parceiro", () => {
+  async function umaPreReserva() {
+    const r = await criarPreReserva(pedido("/pre-reservas", PRE_RESERVA));
+    return (await r.json()).codigo as string;
+  }
+
+  /*
+    A DisparaAI não consegue abrir o nosso openapi.json de lá, então pedi para
+    colar os contratos num documento. Documento colado à mão envelhece na
+    primeira mudança que alguém esquece de copiar — e pior, não falha: o
+    parceiro desenvolve contra o papel e descobre na produção.
+
+    Então o que eu escrevi em `riia-contratos-pos-venda.md` fica preso aqui.
+    Cada teste é uma frase daquele documento.
+  */
+  it("consultar_reserva aceita o código só no caminho", async () => {
+    // Documentei `GET /reservas/{codigo}?telefone=…`, sem repetir o código na
+    // query. Se o esquema exigisse os dois, o documento estaria errado.
+    const codigo = await umaPreReserva();
+    const r = await consultarReserva(
+      consulta(`/reservas/${codigo}`, { telefone: PRE_RESERVA.telefone }),
+      { params: Promise.resolve({ codigo }) },
+    );
+    expect(r.status).toBe(200);
+    expect((await r.json()).codigo).toBe(codigo);
+  });
+
+  it("consultar_reserva devolve os campos que listei, e nenhum documento", async () => {
+    const codigo = await umaPreReserva();
+    const r = await consultarReserva(
+      consulta(`/reservas/${codigo}`, { telefone: PRE_RESERVA.telefone }),
+      { params: Promise.resolve({ codigo }) },
+    );
+    const d = await r.json();
+
+    // Os campos do exemplo do documento, na forma em que estão lá.
+    expect(Object.keys(d)).toEqual(
+      expect.arrayContaining([
+        "codigo", "status", "statusTexto", "entrada", "saida", "noites",
+        "pessoas", "titular", "valores", "fnrh", "expiraEm", "instrucoes",
+      ]),
+    );
+    expect(Object.keys(d.valores)).toEqual(
+      expect.arrayContaining([
+        "totalCentavos", "pagoCentavos", "faltaCentavos",
+        "aDevolverCentavos", "sinalCentavos",
+      ]),
+    );
+    expect(d.fnrh).toMatchObject({ pendente: expect.any(Boolean) });
+    // Escrevi que o documento do hóspede não sai nem para o titular.
+    expect(JSON.stringify(d)).not.toMatch(/documento/i);
+  });
+
+  it("obter_cobranca sem `parte` usa saldo — por isso mandei sempre explicitar", async () => {
+    await dbOwner
+      .update(propriedade)
+      .set({ chavePix: "contato@villaperi.com.br" })
+      .where(eq(propriedade.anfitriaoId, anfitriaoId));
+
+    const criada = await criarPreReserva(pedido("/pre-reservas", PRE_RESERVA));
+    const { codigo } = await criada.json();
+
+    const r = await cobranca(
+      pedido(
+        `/reservas/${codigo}/cobranca?telefone=${PRE_RESERVA.telefone}`,
+        undefined,
+        { metodo: "GET" },
+      ),
+      { params: Promise.resolve({ codigo }) },
+    );
+    expect(r.status).toBe(200);
+    // O aviso do documento: o padrão NÃO é o que se quer logo depois da
+    // pré-reserva. Se algum dia virar `sinal`, o documento mente e este teste
+    // avisa.
+    expect((await r.json()).parte).toBe("saldo");
+  });
+
+  it("criar_pre_reserva devolve 201 com os campos de valor que listei", async () => {
+    const r = await criarPreReserva(pedido("/pre-reservas", PRE_RESERVA));
+    expect(r.status).toBe(201);
+    const d = await r.json();
+    expect(Object.keys(d)).toEqual(
+      expect.arrayContaining([
+        "codigo", "status", "entrada", "saida", "noites",
+        "totalCentavos", "sinalCentavos", "saldoCentavos", "expiraEm",
+        "mensagemSugerida",
+      ]),
+    );
+    expect(d.saldoCentavos).toBe(d.totalCentavos - d.sinalCentavos);
+    // Escrevi que a mensagem não usa "reservado".
+    expect(d.mensagemSugerida).not.toMatch(/reservad/i);
+  });
+
+  it("a especificação pública existe e cobre as rotas do documento", async () => {
+    const { GET: spec } = await import("./openapi.json/route");
+    const r = await spec();
+    expect(r.status).toBe(200);
+
+    const caminhos = Object.keys((await r.json()).paths);
+    // Mandei o endereço do openapi.json dizendo que é público e que não
+    // diverge. Estas são as rotas que o documento descreve.
+    for (const rota of [
+      "/api/v1/reservas/{codigo}",
+      "/api/v1/reservas/{codigo}/cobranca",
+      "/api/v1/reservas/{codigo}/fnrh",
+      "/api/v1/reservas/{codigo}/cancelamento",
+      "/api/v1/pre-reservas",
+    ]) {
+      expect(caminhos).toContain(rota);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+
 describe("identificador de conversa do parceiro", () => {
   /*
     O que isto resolve, em uma frase: as ferramentas de consulta não levam
