@@ -1,14 +1,24 @@
 # Resposta à DisparaAI — 08/12/2026
 
-Para encaminhar. O cabeçalho que eles pediram já está no ar do nosso lado.
+Para encaminhar **depois da nossa publicação**. O cabeçalho está implementado e
+testado, mas ainda não publicado: produção roda a versão anterior. Mandar antes
+faria eles desenvolverem contra algo que a API ainda ignora em silêncio.
 
 ---
 
 Oi! Obrigado pela resposta, e por terem ido ao detalhe nos três pontos.
 
-## O identificador da conversa: já aceita
+## O identificador da conversa: o cabeçalho é este
 
-O cabeçalho é:
+```
+X-Conversa-Externa
+```
+
+Está implementado e testado do nosso lado, e **publicamos antes de vocês
+subirem** — avisamos no dia. Até então a API ignora o cabeçalho sem reclamar,
+então não vale testar contra produção ainda.
+
+O formato completo:
 
 ```
 X-Conversa-Externa: <o id que vocês usam para a conversa>
