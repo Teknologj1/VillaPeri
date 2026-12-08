@@ -5,7 +5,13 @@ import { env } from "@/env";
 import { anfitrioesAtivos } from "@/lib/anfitriao-publico";
 import { hojeNaPropriedade } from "@/lib/data";
 import { drenarFila } from "@/modules/notificacoes";
-import { avisarSaldosAVencer } from "@/modules/reservas";
+import {
+  agradecerEstadias,
+  avisarChegadasDeHoje,
+  avisarPreReservasAVencer,
+  avisarSaldosAVencer,
+  lembrarChegadas,
+} from "@/modules/reservas";
 
 /**
  * A varredura diária da fila de notificações.
@@ -49,19 +55,53 @@ export async function GET(request: NextRequest) {
     menos de antecedência num aviso cujo valor inteiro é a antecedência.
   */
   const hoje = hojeNaPropriedade(env.TZ_PROPRIEDADE);
+  const agora = new Date();
 
   const porConta = [];
   for (const conta of contas) {
-    const lembretes = await withTenant(conta.id, (tx) =>
-      avisarSaldosAVencer(tx, conta.id, hoje),
-    );
+    /*
+      As cinco varreduras numa transação só, por anfitrião.
+
+      Juntas e não uma a uma porque todas leem a mesma reserva pelos mesmos
+      índices: abrir cinco transações multiplicaria o custo de contexto do
+      RLS sem comprar isolamento nenhum — nenhuma depende do resultado da
+      outra, e se a passada falhar no meio, o dia seguinte refaz tudo.
+    */
+    const varreduras = await withTenant(conta.id, async (tx) => ({
+      saldos: await avisarSaldosAVencer(tx, conta.id, hoje),
+      preReservas: await avisarPreReservasAVencer(tx, conta.id, agora),
+      chegadas: await lembrarChegadas(tx, conta.id, hoje),
+      chegadasDeHoje: await avisarChegadasDeHoje(tx, conta.id, hoje),
+      agradecimentos: await agradecerEstadias(tx, conta.id, hoje),
+    }));
+
     const r = await drenarFila(conta.id);
     porConta.push({
       anfitriao: conta.nome,
-      saldosAvisados: lembretes.avisados.length,
+      saldosAvisados: varreduras.saldos.avisados.length,
+      preReservasAvisadas: varreduras.preReservas.avisados.length,
+      chegadasLembradas: varreduras.chegadas.avisados.length,
+      chegadasDeHoje: varreduras.chegadasDeHoje.avisadas.length,
+      agradecimentos: varreduras.agradecimentos.avisados.length,
+
+      /*
+        O buraco do cron diário, medido em vez de escondido.
+
+        A pré-reserva da RIIA dura doze horas; uma criada logo depois desta
+        varredura vence antes da próxima, e o aviso que a salvaria não sai.
+        Cada código aqui é uma reserva que caiu em silêncio — é este número
+        que diz se vale pagar por um agendador de hora em hora.
+      */
+      preReservasQueVenceramSemAviso: varreduras.preReservas.venceramSemAviso,
+
       // Quem não tem e-mail nem telefone fica nomeado na resposta: a recepção
       // precisa saber que este hóspede não recebeu aviso nenhum.
-      semContato: lembretes.semContato,
+      semContato: [
+        ...varreduras.saldos.semContato,
+        ...varreduras.preReservas.semContato,
+        ...varreduras.chegadas.semContato,
+        ...varreduras.agradecimentos.semContato,
+      ],
       ...r,
     });
   }

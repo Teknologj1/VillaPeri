@@ -104,6 +104,7 @@ async function Conteudo() {
           emailContato={dados.propriedade.emailContato}
           whatsappContato={dados.propriedade.whatsappContato}
           chavePix={dados.propriedade.chavePix}
+          linkAvaliacao={dados.propriedade.linkAvaliacao}
         />
       </section>
 

@@ -232,6 +232,7 @@ export function CondicoesDaCasa({
   emailContato,
   whatsappContato,
   chavePix,
+  linkAvaliacao,
 }: {
   sinalPercentual: number;
   checkin: string;
@@ -239,6 +240,7 @@ export function CondicoesDaCasa({
   emailContato: string | null;
   whatsappContato: string | null;
   chavePix: string | null;
+  linkAvaliacao: string | null;
 }) {
   const [estado, agir, pendente] = useActionState<EstadoDasTarifas, FormData>(
     salvarCondicoesDaCasa,
@@ -339,6 +341,24 @@ export function CondicoesDaCasa({
             É para onde vai o sinal e o saldo. Sem ela o sistema não gera
             código de pagamento — e diz isso, em vez de entregar ao hóspede um
             código que não paga ninguém.
+          </p>
+        </div>
+        <div className="sm:col-span-2">
+          <label htmlFor="linkAvaliacao" className="block text-sm font-medium">
+            Link de avaliação <span className="font-normal text-tinta-suave">(opcional)</span>
+          </label>
+          <input
+            id="linkAvaliacao"
+            name="linkAvaliacao"
+            type="url"
+            defaultValue={linkAvaliacao ?? ""}
+            placeholder="https://g.page/r/..."
+            className={CAMPO}
+          />
+          <p className="mt-1 text-xs leading-relaxed text-tinta-suave">
+            Vai no agradecimento que sai um dia depois do check-out. Em branco,
+            a mensagem convida o hóspede a responder a própria conversa — o que
+            também traz retorno, só não vira estrela em plataforma.
           </p>
         </div>
       </div>

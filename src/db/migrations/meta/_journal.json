@@ -190,6 +190,13 @@
       "when": 1796725329285,
       "tag": "0026_conversa_do_parceiro",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796744314025,
+      "tag": "0027_link_de_avaliacao",
+      "breakpoints": true
     }
   ]
 }

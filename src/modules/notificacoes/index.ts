@@ -41,4 +41,16 @@ export {
   saldoAVencerParaHospede,
   solicitacaoDescartadaParaHospede,
   solicitacaoParaHospede,
+  // Fase 2 — as mensagens que o sistema manda sozinho.
+  type DadosDaChegada,
+  type DadosDaPreReserva,
+  type DadosDoAgradecimento,
+  type DadosDoCancelamento,
+  type DadosDaChegadaDeHoje,
+  agradecimentoParaHospede,
+  chegadaDeHojeParaAnfitriao,
+  lembreteDeChegadaParaHospede,
+  preReservaAVencerParaHospede,
+  reservaCanceladaParaAnfitriao,
+  reservaCanceladaParaHospede,
 } from "./textos";

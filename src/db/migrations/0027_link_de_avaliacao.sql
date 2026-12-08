@@ -1,0 +1,1 @@
+ALTER TABLE "propriedade" ADD COLUMN "link_avaliacao" text;

@@ -331,3 +331,284 @@ Reserva ${d.codigo} · entrada em ${porExtenso(d.entrada)}
 ${d.nomeDaCasa}`,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Fase 2 — as mensagens que o sistema manda sozinho
+// ---------------------------------------------------------------------------
+
+export type DadosDaPreReserva = {
+  codigo: string;
+  nome: string;
+  entrada: Noite;
+  saida: Noite;
+  noites: number;
+  sinalCentavos: number;
+  /** Quanto tempo ainda resta, já arredondado para horas. */
+  horasRestantes: number;
+  codigoPix: string | null;
+  nomeDaCasa: string;
+};
+
+/**
+ * Para o hóspede: a pré-reserva está perto de cair.
+ *
+ * É o aviso que mais devolve dinheiro de todos, e o mais fácil de errar o
+ * tom. A pessoa já disse que quer; o que falta é um pagamento que ela
+ * provavelmente esqueceu. Tratar isso como ultimato queima a reserva que o
+ * aviso existe para salvar.
+ *
+ * Diz as horas que faltam, e não a hora exata do vencimento: "faltam 4 horas"
+ * é a informação que leva à ação, enquanto "vence às 03:14" obriga a pessoa a
+ * fazer a conta e soa a letra miúda.
+ *
+ * E diz o que acontece depois — as datas voltam para o site — porque a
+ * consequência real é o que faz alguém parar e pagar. Sem ela o aviso é só
+ * uma cobrança a mais.
+ */
+export function preReservaAVencerParaHospede(d: DadosDaPreReserva) {
+  const pix = d.codigoPix
+    ? `\nPix copia e cola, no valor do sinal:\n\n${d.codigoPix}\n`
+    : "\nResponda esta mensagem que te passamos os dados para o pagamento.\n";
+
+  const tempo =
+    d.horasRestantes <= 1
+      ? "menos de uma hora"
+      : `${d.horasRestantes} horas`;
+
+  return {
+    assunto: `Suas datas estão guardadas por mais ${tempo} · ${d.nomeDaCasa} · ${d.codigo}`,
+    corpo: `Olá, ${d.nome}!
+
+Estamos segurando ${porExtenso(d.entrada)} a ${porExtenso(d.saida)} (${d.noites} ${
+      d.noites === 1 ? "noite" : "noites"
+    }) na ${d.nomeDaCasa} para você, e esse prazo acaba em ${tempo}.
+
+O sinal de ${formatarReais(d.sinalCentavos)} confirma a reserva.
+${pix}
+Se o prazo passar, as datas voltam a ficar disponíveis para outras pessoas —
+e aí não dá mais para garantir. Se precisar de mais tempo ou quiser mudar
+alguma coisa, é só responder esta mensagem.
+
+Código da reserva: ${d.codigo}
+
+${d.nomeDaCasa}`,
+  };
+}
+
+export type DadosDaChegada = {
+  codigo: string;
+  nome: string;
+  entrada: Noite;
+  saida: Noite;
+  checkin: string;
+  checkout: string;
+  endereco: string | null;
+  saldoCentavos: number;
+  /**
+   * Normalmente "amanha". Vira "hoje" quando a varredura não rodou na
+   * véspera — o aviso sai atrasado, e dizer "amanhã" no dia da chegada
+   * seria pior do que não mandar.
+   */
+  quando: "amanha" | "hoje";
+  nomeDaCasa: string;
+};
+
+/**
+ * Para o hóspede: você chega amanhã.
+ *
+ * Sai na véspera porque é quando a pessoa está arrumando mala e conferindo
+ * caminho. Mandar três dias antes é informação que se perde; mandar no dia
+ * é tarde para quem já está na estrada.
+ *
+ * Traz endereço e horário juntos de propósito: são as duas coisas que o
+ * hóspede procura no histórico da conversa na hora de sair de casa, e tê-las
+ * numa mensagem só evita a pergunta que chega no WhatsApp da casa.
+ *
+ * O saldo, quando existe, aparece como lembrete curto e sem Pix. Cobrar na
+ * véspera da viagem, por mensagem automática, é o jeito de começar a estadia
+ * com a pessoa irritada — quem precisa correr atrás disso é a recepção, com
+ * nome e voz.
+ */
+export function lembreteDeChegadaParaHospede(d: DadosDaChegada) {
+  const onde = d.endereco ? `\nEndereço: ${d.endereco}\n` : "";
+  const saldo =
+    d.saldoCentavos > 0
+      ? `\nAinda consta um saldo de ${formatarReais(d.saldoCentavos)}. Se já pagou, pode ignorar — e se preferir, acertamos na chegada.\n`
+      : "";
+
+  const dia = d.quando === "hoje" ? "Hoje" : "Amanhã";
+
+  return {
+    assunto: `${dia} é o seu check-in · ${d.nomeDaCasa} · ${d.codigo}`,
+    corpo: `Olá, ${d.nome}!
+
+${dia}, ${porExtenso(d.entrada)}, você chega na ${d.nomeDaCasa}. Está tudo
+pronto para receber você.
+
+Check-in a partir das ${d.checkin}.
+Check-out em ${porExtenso(d.saida)}, até as ${d.checkout}.
+${onde}${saldo}
+Se for chegar fora do horário, ou atrasar na estrada, avise por aqui que a
+gente se organiza.
+
+Boa viagem!
+
+Código da reserva: ${d.codigo}
+
+${d.nomeDaCasa}`,
+  };
+}
+
+export type DadosDaChegadaDeHoje = {
+  codigo: string;
+  nome: string;
+  unidade: string;
+  pessoas: number;
+  checkin: string;
+  saldoCentavos: number;
+  nomeDaCasa: string;
+};
+
+/**
+ * Para a casa: hoje chega este hóspede.
+ *
+ * Vai para o anfitrião, e não para o hóspede — ele já recebeu o lembrete na
+ * véspera, e uma segunda mensagem no mesmo assunto poucas horas depois lê
+ * como sistema mal ajustado.
+ *
+ * Existe porque o painel só ajuda quem o abre. Quem cuida da casa muitas
+ * vezes não é quem usa o sistema, e a chegada de hoje é a informação que não
+ * pode depender de alguém lembrar de olhar.
+ *
+ * É uma mensagem por chegada, e não um resumo do dia, porque a fila guarda
+ * cada aviso preso a UMA reserva: é essa amarra que impede o mesmo aviso de
+ * sair duas vezes. Um resumo não teria a que se prender, e a garantia iria
+ * junto.
+ *
+ * Diz o saldo quando há, porque é a única pendência que a recepção ainda
+ * consegue resolver — depois que o hóspede entra, cobrar fica constrangedor.
+ */
+export function chegadaDeHojeParaAnfitriao(d: DadosDaChegadaDeHoje) {
+  const saldo =
+    d.saldoCentavos > 0
+      ? `\nSaldo em aberto: ${formatarReais(d.saldoCentavos)}. Dá para resolver na chegada.`
+      : "\nJá está pago.";
+
+  return {
+    assunto: `Chega hoje: ${d.nome} · ${d.nomeDaCasa}`,
+    corpo: `Hoje chega ${d.nome}, a partir das ${d.checkin}.
+
+${d.unidade} · ${d.pessoas} ${d.pessoas === 1 ? "pessoa" : "pessoas"}
+${saldo}
+
+Reserva ${d.codigo}`,
+  };
+}
+
+export type DadosDoAgradecimento = {
+  codigo: string;
+  nome: string;
+  entrada: Noite;
+  saida: Noite;
+  linkDeAvaliacao: string | null;
+  nomeDaCasa: string;
+};
+
+/**
+ * Para o hóspede: obrigado, e conte como foi.
+ *
+ * Sai depois do check-out, não no dia: quem acabou de sair está dirigindo ou
+ * desfazendo mala. Um dia de distância é o bastante para a estadia estar
+ * fresca e a pessoa ter chão para responder.
+ *
+ * Pede avaliação sem condicionar o agradecimento a ela. Agradecer e só então
+ * pedir é o que separa uma mensagem de uma cobrança de review — e quem se
+ * sente cobrado ou não responde, ou responde pior.
+ *
+ * Sem link de avaliação cadastrado, a mensagem sai mesmo assim, como convite
+ * a responder a conversa. O retorno do hóspede vale por si, e não só quando
+ * vira estrela em plataforma.
+ */
+export function agradecimentoParaHospede(d: DadosDoAgradecimento) {
+  const avaliacao = d.linkDeAvaliacao
+    ? `\nSe sobrar um minuto, contar como foi ajuda muito quem está decidindo:\n${d.linkDeAvaliacao}\n`
+    : "\nSe quiser contar como foi, é só responder esta mensagem. A gente lê tudo.\n";
+
+  return {
+    assunto: `Obrigado pela visita · ${d.nomeDaCasa}`,
+    corpo: `Olá, ${d.nome}!
+
+Obrigado por ter ficado com a gente.
+${porExtenso(d.entrada)} a ${porExtenso(d.saida)} — foi um prazer receber você
+na ${d.nomeDaCasa}.
+${avaliacao}
+E quando quiser voltar, fale direto por aqui.
+
+${d.nomeDaCasa}`,
+  };
+}
+
+export type DadosDoCancelamento = {
+  codigo: string;
+  nome: string;
+  entrada: Noite;
+  saida: Noite;
+  /** Zero quando nada foi pago, ou quando a política não devolve nada. */
+  devolucaoCentavos: number;
+  /** Quanto o hóspede já tinha pago, para a conta fechar na cabeça dele. */
+  pagoCentavos: number;
+  nomeDaCasa: string;
+};
+
+/**
+ * Para o hóspede: a reserva foi cancelada.
+ *
+ * Confirmação, não despedida. Cancelamento sem confirmação escrita é a
+ * origem do "mas eu cancelei" três meses depois, e quem fica sem prova é
+ * sempre o hóspede.
+ *
+ * O dinheiro é dito explicitamente, nos três casos: devolve tudo, devolve
+ * parte, não devolve nada. Omitir quando não há devolução é o que parece
+ * esconder — e a pessoa descobre do mesmo jeito, só que achando que foi
+ * enganada.
+ */
+export function reservaCanceladaParaHospede(d: DadosDoCancelamento) {
+  const dinheiro =
+    d.pagoCentavos <= 0
+      ? "Não havia pagamento registrado nesta reserva, então não há nada a devolver."
+      : d.devolucaoCentavos <= 0
+        ? `Dos ${formatarReais(d.pagoCentavos)} já pagos, a política de cancelamento desta reserva não prevê devolução. Se quiser conversar sobre isso, responda esta mensagem.`
+        : d.devolucaoCentavos >= d.pagoCentavos
+          ? `Os ${formatarReais(d.pagoCentavos)} pagos serão devolvidos integralmente.`
+          : `Dos ${formatarReais(d.pagoCentavos)} pagos, ${formatarReais(d.devolucaoCentavos)} serão devolvidos, conforme a política de cancelamento desta reserva.`;
+
+  return {
+    assunto: `Reserva cancelada · ${d.nomeDaCasa} · ${d.codigo}`,
+    corpo: `Olá, ${d.nome}!
+
+Sua reserva na ${d.nomeDaCasa} foi cancelada, e as datas já foram
+liberadas: ${porExtenso(d.entrada)} a ${porExtenso(d.saida)}.
+
+${dinheiro}
+
+Esperamos receber você em outra oportunidade.
+
+Código da reserva: ${d.codigo}
+
+${d.nomeDaCasa}`,
+  };
+}
+
+/** Para a casa: uma reserva caiu, com o que isso libera no calendário. */
+export function reservaCanceladaParaAnfitriao(d: DadosDoCancelamento) {
+  return {
+    assunto: `Cancelamento · ${d.codigo} · ${d.nomeDaCasa}`,
+    corpo: `A reserva ${d.codigo}, de ${d.nome}, foi cancelada.
+Período liberado: ${porExtenso(d.entrada)} a ${porExtenso(d.saida)}.
+
+Pago: ${formatarReais(d.pagoCentavos)}
+A devolver: ${formatarReais(d.devolucaoCentavos)}
+
+As noites voltaram para o calendário.`,
+  };
+}

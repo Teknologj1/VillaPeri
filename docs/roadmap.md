@@ -96,30 +96,58 @@ Os três blocos abaixo não foram inventados agora: estão marcados no código
 desde a Fase 1, com tabela e coluna já criadas para não precisar mexer em
 fundação depois.
 
-### 2A. As mensagens que o sistema manda sozinho
+### 2A. As mensagens que o sistema manda sozinho · **pronta**
 
 `docs/envios-para-a-riia.md` já promete à DisparaAI que estes eventos entram
 na fase 2, pelo mesmo endpoint e **sem mudar o contrato** — só muda o campo
 `evento`.
 
-| Evento | Quando | Situação |
+| Evento | Quando | Para quem |
 | --- | --- | --- |
-| `saldo.a_vencer` | saldo perto do check-in | **já feito** na Fase 1 |
-| `pre_reserva.a_vencer` | prazo da pré-reserva acabando | a fazer |
-| `chegada.lembrete` | véspera da chegada, com instruções | a fazer |
-| `checkin.hoje` | manhã do check-in, para a casa e o hóspede | a fazer |
-| `checkout.concluido` | agradecimento e pedido de avaliação | a fazer |
-| `reserva.cancelada` | confirmação do cancelamento | a fazer |
+| `saldo.a_vencer` | saldo perto do check-in | hóspede |
+| `pre_reserva.a_vencer` | poucas horas antes de o prazo acabar | hóspede |
+| `chegada.lembrete` | véspera da chegada: horário, endereço, saldo | hóspede |
+| `checkin.hoje` | quem chega hoje | **anfitrião** |
+| `checkout.concluido` | um dia depois da saída: obrigado e avaliação | hóspede |
+| `reserva.cancelada` | na hora do cancelamento, com o que se devolve | hóspede e anfitrião |
+
+**Feito.** Quatro nascem na varredura diária; `reserva.cancelada` sai no
+instante em que a recepção cancela, como a confirmação já saía.
+
+Três decisões que o código registra:
+
+- **`checkin.hoje` vai para a casa, não para o hóspede.** Ele já recebeu o
+  lembrete na véspera, e uma segunda mensagem sobre a mesma chegada poucas
+  horas depois lê como sistema mal ajustado.
+- **As janelas são intervalos, não dias exatos.** Um dia sem varredura vira
+  aviso atrasado em vez de aviso nenhum — e o lembrete de chegada sabe disso:
+  diz "hoje" quando sai no dia. A única sem recuperação é `checkin.hoje`:
+  "chega hoje" entregue amanhã não é atraso, é ruído.
+- **`no_show` não recebe confirmação de cancelamento.** Quem não apareceu não
+  cancelou nada, e dar a ele notícia errada do próprio dinheiro é pior que o
+  silêncio.
 
 O caminho já existe e já está drenando: a fila, o `for update` que evita envio
 em dobro, o cron diário. Cada evento novo é uma varredura e um texto — não é
 infraestrutura nova.
 
-**Atenção ao cron.** O plano Hobby da Vercel só aceita cron **diário**, e algo
-mais frequente **faz o build falhar** (já aconteceu com `*/10 * * * *`). Um
-lembrete de chegada que só pode sair uma vez por dia muda o desenho: ou se
-aceita a janela de um dia, ou é preciso plano Pro / agendador externo. **Essa
-decisão é sua, e vem antes do código.**
+**O limite do cron, agora medido.** O plano Hobby da Vercel só aceita cron
+**diário**, e algo mais frequente **faz o build falhar** (já aconteceu com
+`*/10 * * * *`). Quatro dos cinco eventos trabalham bem assim.
+
+O quinto não: a pré-reserva criada pela RIIA dura **doze horas**, e uma que
+nasce logo depois da varredura vence antes da seguinte — o aviso que a
+salvaria não sai.
+
+Em vez de esconder isso, a rota do cron **conta**: cada passada devolve
+`preReservasQueVenceramSemAviso`, com o código de cada reserva que caiu em
+silêncio. Se esse número for zero por semanas, o cron diário basta. Se não
+for, ele é o argumento para o plano Pro ou um agendador externo chamando a
+rota de hora em hora — e aí o aviso passa a sair sempre, sem mudar uma linha
+de código.
+
+Na primeira passada local, com o banco de demonstração, o número já veio
+diferente de zero.
 
 ### 2B. Webhook de saída — a RIIA falando por conta própria
 
@@ -140,7 +168,7 @@ O trabalho: importar o iCal de Airbnb/Booking para gerar bloqueios, e publicar
 o nosso iCal para que eles bloqueiem lá. É o que impede o overbooking entre
 canais — hoje uma reserva feita no Airbnb não aparece aqui.
 
-**Ordem sugerida:** 2A, 2C, 2B. 2A é a que devolve dinheiro primeiro
+**2A está pronta.** A ordem do que falta: 2C e depois 2B. 2A é a que devolve dinheiro primeiro
 (pré-reserva que vence calada é reserva perdida); 2C é a que evita o erro mais
 caro (duas reservas na mesma noite); 2B só faz sentido com 2A pronta.
 
