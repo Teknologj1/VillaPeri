@@ -18,6 +18,7 @@ import { regraEstadia } from "@/modules/calendario/schema";
 import {
   CASA,
   COMODIDADES as GRUPOS_COMODIDADES,
+  PERGUNTAS_FREQUENTES,
   PIRENOPOLIS,
   PRECOS,
   REGRAS_DA_CASA,
@@ -841,6 +842,12 @@ async function semear() {
         "quintal, piscina e cozinha só do seu grupo.",
       termos: ["dividir", "compartilhar", "outros hospedes", "exclusiva", "sozinho", "privativa"],
     },
+
+    // As sete que o proprietário respondeu, vindas de `conteudo/casa.ts`
+    // como todo fato da casa. Quatro são negativas, e é por isso que valem:
+    // sem elas a assistente não achava nada, deduzia que talvez tivesse, e
+    // quem precisava de berço só descobria na chegada.
+    ...PERGUNTAS_FREQUENTES,
 
     ...PIRENOPOLIS.map((item) => ({
       tema:
