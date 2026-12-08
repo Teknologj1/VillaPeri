@@ -7,6 +7,7 @@ import {
   buscaNaBase,
   consultaDeReserva,
   pedidoDeCancelamento,
+  pedidoDeCobranca,
   periodo,
   preReserva,
   sugestao,
@@ -87,6 +88,13 @@ const CAMINHOS: Caminho[] = [
     metodo: "get",
     ferramenta: "consultar_reserva",
     esquema: consultaDeReserva,
+    parametrosDeUrl: ["codigo"],
+  },
+  {
+    rota: "/api/v1/reservas/{codigo}/cobranca",
+    metodo: "get",
+    ferramenta: "obter_cobranca",
+    esquema: pedidoDeCobranca,
     parametrosDeUrl: ["codigo"],
   },
   {

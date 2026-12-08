@@ -151,12 +151,19 @@ conversa do WhatsApp provoca quando reenvia uma mensagem. Mesma chave com
 corpo diferente devolve `409`.
 
 **Limite.** 60 chamadas por minuto nesta chave. Acima disso, `429`, com
-`Retry-After` em segundos no cabeçalho. Vale notar agora que a DisparaAI
-consulta o sistema antes de cada resposta: são 3 a 4 chamadas por mensagem do
-hóspede, ou seja o teto dá cerca de 15 mensagens por minuto somando todas as
-conversas. Até hoje o limite nunca foi atingido — não há nenhum `429`
-registrado —, mas subir o teto é mexer num número em `/painel/riia` e vale
-pedir antes de uma temporada cheia.
+`Retry-After` em segundos no cabeçalho.
+
+Eu tinha estimado aqui de 3 a 4 chamadas por mensagem do hóspede. Era alto
+demais: a DisparaAI guarda as três leituras iniciais (acomodações, políticas e
+base local) por 30 minutos por instância, então elas saem no máximo uma vez a
+cada meia hora, e não a cada mensagem. A conta real é **uma** chamada por
+mensagem com datas, **duas** quando as datas não servem (mais `sugerir_datas`),
+e **mais duas** no fechamento. O teto de 60 sobra com folga.
+
+Quando dá `limite_excedido`, eles não repetem na mesma resposta: a secretária
+diz que está conferindo com a recepção e a mensagem seguinte do hóspede
+consulta de novo. É melhor do que insistir. Subir o teto é mexer num número em
+`/painel/riia`, se um dia fizer falta.
 
 **Identificador da conversa.** Opcional, em cabeçalho:
 
