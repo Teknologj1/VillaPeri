@@ -24,6 +24,8 @@ export type Pedido = {
   saida: string;
   adultos: number;
   criancas: number;
+  /** Desconto manual em percentual, como a recepção digita: 10 é 10%. */
+  desconto: number;
   solicitacaoId?: string;
 };
 
@@ -78,6 +80,7 @@ export async function Cotacao({ pedido }: { pedido: Pedido }) {
 
     const oferta = disponibilidade.ofertas[0];
     const livres = new Set(oferta?.unidadesLivres ?? []);
+    const limiteDeDesconto = sessao.perfil.descontoMaximoPontosBase / 100;
 
     let orcamento;
     try {
@@ -92,6 +95,13 @@ export async function Cotacao({ pedido }: { pedido: Pedido }) {
         },
         propriedadeId: propriedade.id,
         sinalPontosBase: propriedade.sinalPontosBase,
+        /*
+          Pontos-base, não percentual: 10% é 1000. O motor trabalha em inteiros
+          para o mesmo motivo que o dinheiro — 0,1 em ponto flutuante não é
+          0,1, e um centavo de diferença entre a tela e o que gravou vira
+          discussão no balcão.
+        */
+        descontoManualPontosBase: Math.round(pedido.desconto * 100),
       });
     } catch (erro) {
       if (erro instanceof SemTarifaError) {
@@ -124,6 +134,34 @@ export async function Cotacao({ pedido }: { pedido: Pedido }) {
           sinalPontosBase={propriedade.sinalPontosBase}
         />
 
+        {/*
+          O aviso do limite vem junto do total, e não junto do campo.
+
+          Com o desconto já aplicado na tabela, a pergunta que a recepção faz
+          olhando para o número é "posso dar esse?" — e é aqui que ela olha. E
+          o aviso só aparece quando há desconto: um texto sobre aprovação
+          embaixo de um campo zerado é ruído em toda reserva sem desconto.
+        */}
+        {pedido.desconto > 0 && (
+          <p
+            className={`mt-4 rounded-xl px-5 py-4 text-sm leading-relaxed ${
+              pedido.desconto > limiteDeDesconto
+                ? "border border-dourado bg-dourado/15"
+                : "border border-borda bg-creme-fundo text-tinta-suave"
+            }`}
+          >
+            {pedido.desconto > limiteDeDesconto
+              ? limiteDeDesconto > 0
+                ? `Desconto de ${pedido.desconto}% acima dos ${limiteDeDesconto}% ` +
+                  `que o seu perfil concede sozinho. A reserva nasce aguardando ` +
+                  `aprovação — e segura a data do mesmo jeito.`
+                : `Seu perfil não concede desconto sozinho, então a reserva ` +
+                  `nasce aguardando aprovação — e segura a data do mesmo jeito.`
+              : `Desconto de ${pedido.desconto}%, dentro dos ${limiteDeDesconto}% ` +
+                `que o seu perfil concede sozinho.`}
+          </p>
+        )}
+
         <h2 className="mt-12 font-display text-2xl">Quem está reservando</h2>
 
         {/*
@@ -153,7 +191,8 @@ export async function Cotacao({ pedido }: { pedido: Pedido }) {
               nome: u.nome,
               livre: livres.has(u.id),
             })),
-            limiteDeDesconto: sessao.perfil.descontoMaximoPontosBase / 100,
+            limiteDeDesconto,
+            desconto: pedido.desconto,
             solicitacaoId: pedido.solicitacaoId,
             prefill: solicitacao
               ? {
