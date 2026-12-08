@@ -220,13 +220,15 @@ inválido, hóspede bloqueou —, respondam `4xx` com um texto curto no corpo. E
 | `evento` | Quando | Para quem |
 | --- | --- | --- |
 | `solicitacao.criada` | Alguém pede reserva pelo site | Hóspede e anfitrião |
+| `solicitacao.descartada` | A recepção recusa um pedido do site | Hóspede |
 | `reserva.confirmada` | A recepção confirma a reserva | Hóspede e anfitrião |
 | `fnrh.link_enviado` | Link da ficha de registro de hóspedes | Hóspede |
+| `saldo.a_vencer` | Saldo a pagar com o check-in se aproximando | Hóspede |
 
-Na fase 2 entram, por este mesmo endpoint: pré-reserva perto de vencer, saldo
-a pagar, lembrete de chegada, check-in hoje, check-out concluído (agradecimento
-e pedido de avaliação) e reserva cancelada. **Nenhum evento novo muda o
-contrato acima** — só aparece um `evento` diferente.
+Na fase 2 entram, por este mesmo endpoint: pré-reserva perto de vencer,
+lembrete de chegada, check-in hoje, check-out concluído (agradecimento e pedido
+de avaliação) e reserva cancelada. **Nenhum evento novo muda o contrato
+acima** — só aparece um `evento` diferente.
 
 Tratem `evento` desconhecido entregando a mensagem normalmente. É o
 comportamento certo: o texto já vem pronto.
