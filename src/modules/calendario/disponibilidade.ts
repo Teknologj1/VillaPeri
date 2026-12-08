@@ -82,8 +82,21 @@ export type OfertaTipo = {
   tipoId: string;
   nome: string;
   disponivel: boolean;
-  /** Unidades que atendem o pedido inteiro. */
+  /** Unidades que atendem o pedido inteiro, regras incluídas. */
   unidadesLivres: string[];
+  /*
+    Unidades sem conflito FÍSICO: nenhuma noite da estadia já ocupada.
+
+    Separado de `unidadesLivres` porque as duas respondem a perguntas
+    diferentes. `unidadesLivres` é "o que posso oferecer segundo as regras" —
+    é o que a RIIA e o site usam, e qualquer regra barrada zera a lista.
+    Este é "o que o banco aceitaria gravar", e só a noite ocupada o esvazia.
+
+    A recepção fecha reserva que as regras recusam: duas noites num feriado de
+    mínimo três, combinado com o proprietário. A chave única (unidade, noite)
+    continua sendo o limite de verdade, e essa não tem exceção.
+  */
+  unidadesSemConflito: string[];
   regras: RegrasEfetivas;
   motivos: MotivoIndisponivel[];
 };
@@ -222,6 +235,8 @@ export function consultarDisponibilidade(
         nome: tipo.nome,
         disponivel: false,
         unidadesLivres: [],
+        // Sem unidade ativa não há o que gravar: nem a recepção passa daqui.
+        unidadesSemConflito: [],
         regras: efetivas,
         motivos,
       };
@@ -230,11 +245,14 @@ export function consultarDisponibilidade(
     const folga = noitesDeFolga(pedido.saida, efetivas.intervaloLimpezaNoites);
     const abaixoDoMinimo = noites.length < efetivas.minimoDiarias;
 
-    const livres = doTipo
-      .filter((u) => {
-        // A estadia em si tem de caber.
-        if (noites.some((n) => ocupadasIdx.has(`${u.id}|${n}`))) return false;
+    // A estadia em si tem de caber: é o único limite que não tem exceção,
+    // porque é o que a chave única do banco recusa.
+    const semConflito = doTipo.filter(
+      (u) => !noites.some((n) => ocupadasIdx.has(`${u.id}|${n}`)),
+    );
 
+    const livres = semConflito
+      .filter((u) => {
         // Quando o pedido fecha exatamente o buraco entre duas reservas, a
         // folga de limpeza é dispensada: exigi-la tornaria a lacuna
         // impossível de preencher, que é o oposto do que a regra quer.
@@ -286,6 +304,7 @@ export function consultarDisponibilidade(
       nome: tipo.nome,
       disponivel: livres.length > 0 && motivos.length === 0,
       unidadesLivres: motivos.length === 0 ? livres : [],
+      unidadesSemConflito: semConflito.map((u) => u.id),
       regras: efetivas,
       motivos,
     };

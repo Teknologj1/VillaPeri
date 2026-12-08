@@ -79,7 +79,18 @@ export async function Cotacao({ pedido }: { pedido: Pedido }) {
     ]);
 
     const oferta = disponibilidade.ofertas[0];
-    const livres = new Set(oferta?.unidadesLivres ?? []);
+    /*
+      O painel escolhe pela lista SEM CONFLITO, e não pela de regras.
+
+      `unidadesLivres` zera a cada regra barrada — mínimo de diárias, folga de
+      limpeza, antecedência —, e é assim que tem de ser para a RIIA e para o
+      site. Mas aqui zerar a lista desabilitava o botão, e a recepção ficava
+      impedida de fazer justamente o que a casa decidiu que ela pode: fechar
+      duas noites num feriado de mínimo três, combinado com o proprietário.
+
+      O comentário abaixo prometia isso desde sempre; o código não cumpria.
+    */
+    const livres = new Set(oferta?.unidadesSemConflito ?? []);
     const limiteDeDesconto = sessao.perfil.descontoMaximoPontosBase / 100;
 
     let orcamento;
@@ -173,9 +184,19 @@ export async function Cotacao({ pedido }: { pedido: Pedido }) {
         */}
         {!oferta?.disponivel && (
           <p className="mt-4 rounded-xl border border-dourado bg-dourado/15 px-5 py-4 text-sm leading-relaxed">
-            As regras recusam estas datas pelo motivo acima. Se for uma exceção
-            combinada, dá para criar assim mesmo — menos sobre noite já
-            ocupada, que o banco não aceita.
+            {livres.size > 0 ? (
+              <>
+                As regras recusam estas datas pelo motivo acima, mas isto aqui é
+                aviso, não tranca: <strong>dá para criar assim mesmo</strong>. A
+                RIIA e o pedido pelo site continuam obedecendo à regra — a
+                exceção é de quem atende.
+              </>
+            ) : (
+              <>
+                Estas noites já estão ocupadas, e disso não há exceção: o banco
+                recusa a mesma unidade na mesma noite. Ofereça outras datas.
+              </>
+            )}
           </p>
         )}
 

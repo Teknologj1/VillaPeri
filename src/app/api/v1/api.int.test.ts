@@ -17,7 +17,7 @@ import {
   unidade,
 } from "@/modules/anfitriao/schema";
 import { auditoria } from "@/modules/auditoria/schema";
-import { noiteOcupada } from "@/modules/calendario/schema";
+import { noiteOcupada, regraEstadia } from "@/modules/calendario/schema";
 import { notificacao } from "@/modules/notificacoes/schema";
 import {
   acessoDadoPessoal,
@@ -92,6 +92,7 @@ async function limpar() {
     hospede,
     idempotencia,
     regraTarifa,
+    regraEstadia,
     politicaCancelamento,
     unidade,
     tipoAcomodacao,
@@ -677,6 +678,49 @@ describe("trilha de ações", () => {
     // mesmo número escrito de dois jeitos não pode virar dois hóspedes.
     expect(conversas).toHaveLength(1);
     expect(conversas[0]!.telefone).toBe("5562988887777");
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+describe("a exceção é da recepção, não da RIIA", () => {
+  /*
+    A casa decidiu que quem atende pode fechar abaixo do mínimo de noites —
+    duas num feriado de mínimo três, combinado com o proprietário — e que a
+    RIIA e o pedido pelo site continuam obedecendo à regra.
+
+    Para isso `consultarDisponibilidade` passou a devolver duas listas, e o
+    painel escolhe pela nova. Este teste guarda o outro lado: se um dia
+    alguém trocar a lista aqui também, a secretária passa a furar o mínimo
+    sozinha — e ninguém descobre até a conta chegar.
+  */
+  it("criar_pre_reserva continua recusando abaixo do mínimo", async () => {
+    const [p] = await dbOwner
+      .select()
+      .from(propriedade)
+      .where(eq(propriedade.anfitriaoId, anfitriaoId))
+      .limit(1);
+
+    await dbOwner.insert(regraEstadia).values({
+      anfitriaoId,
+      propriedadeId: p!.id,
+      nome: "Mínimo de 3 para o teste",
+      minimoDiarias: 3,
+    });
+
+    const duasNoites = {
+      ...PRE_RESERVA,
+      entrada: ENTRADA,
+      saida: somarDias(ENTRADA, 2),
+    };
+
+    const r = await criarPreReserva(pedido("/pre-reservas", duasNoites));
+    expect(r.status).toBe(409);
+
+    const corpo = await r.json();
+    expect(corpo.erro.dados.motivos).toContainEqual(
+      expect.objectContaining({ codigo: "MINIMO_DIARIAS", minimo: 3 }),
+    );
   });
 });
 
