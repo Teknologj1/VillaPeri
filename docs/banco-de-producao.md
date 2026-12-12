@@ -245,9 +245,78 @@ de usar o que foi passado. Nenhum dos dois apareceria antes de produção.
 
 ---
 
+## A ordem de publicar, e as duas guardas
+
+Em 08/12/2026 a Fase 2A foi publicada com a migração 0027 pendente. O esquema
+do código declarava `propriedade.link_avaliacao`, a coluna não existia, e
+`tx.select().from(propriedade)` — que o Drizzle expande para a lista de
+colunas — estourava em toda chamada a `buscarPropriedade`: a cotação do site,
+as telas de reserva e calendário do painel, três ferramentas da RIIA e as
+cinco varreduras do cron. **Quatro dias.**
+
+O que deixou passar não foi uma só coisa:
+
+| | |
+|---|---|
+| A build passou | `ALTER TABLE` não é conferido contra banco nenhum em tempo de build |
+| O CI passou | ele migra o seu Postgres descartável antes de testar, então nunca vive a divergência |
+| O site respondia 200 | a home e a `/a-casa` não leem o banco; o conteúdo vem de `conteudo/casa.ts` |
+| Ninguém reconferiu | o merge foi feito e produção não foi olhada depois dele |
+
+### A ordem
+
+Migração que **acrescenta** (coluna nova, tabela nova) vai **antes** do
+código. O código antigo ignora coluna que não conhece, então o banco adiantado
+não machuca ninguém, e o código novo encontra o que pede.
+
+Migração que **remove ou renomeia** vai **depois**, senão o código que ainda
+está no ar procura o que já não existe. Uma migração assim leva, na primeira
+linha do `.sql`:
+
+```sql
+-- depois-do-deploy
+```
+
+e a conferência a deixa passar, dizendo que a deixou.
+
+### As duas guardas
+
+```bash
+NODE_USE_ENV_PROXY=1 SUPABASE_PROJECT_REF=<ref> npm run prod:migracoes
+```
+
+Compara as migrações do repositório com `drizzle.__drizzle_migrations` em
+produção, pela mesma regra do migrador, e sai com 1 se faltar alguma sem a
+marca. É o portão: roda em pull request, se o segredo
+`DATABASE_URL_SUPERUSER` estiver configurado nos Actions do repositório.
+Sem ele, o trabalho avisa em alto e bom som que está desligado, em vez de
+passar calado.
+
+```bash
+npm run prod:sondar
+```
+
+Abre sete coisas em produção e exige ver, no corpo da resposta, a frase que só
+existe quando a consulta chegou ao fim. É a sonda, e roda sozinha quando a
+Vercel termina de publicar, mais uma vez por dia.
+
+A canária é a cotação do site: `/reservar?entrada=…&saida=…` é a única rota
+**pública** que atravessa o sistema todo numa requisição — lê a propriedade,
+lista os tipos, consulta disponibilidade e orça a estadia. Ela aceita duas
+respostas, porque as duas provam que o banco respondeu: o orçamento, ou a
+recusa explicando por quê. O que reprova é o silêncio — e silêncio com HTTP
+200 é exatamente o que os dois deploys quebrados produziram.
+
+Por que conteúdo e não status: das duas vezes que produção caiu sem aviso, o
+status mentiu. Na primeira a página respondeu 200 e nunca fechou a conexão,
+por falta de `connection()` antes de ler o relógio. Na segunda, esta.
+`curl -o /dev/null -w %{http_code}` teria dito 200 nas duas.
+
 ## Conferência depois do deploy
 
-Quatro coisas, nesta ordem. Nenhuma delas é "abrir o site e ver se carrega".
+Depois de `npm run prod:sondar` passar, quatro coisas que ela não cobre —
+porque exigem credencial ou olho humano. Nenhuma delas é "abrir o site e ver
+se carrega": o site carregou nos dois deploys quebrados.
 
 1. **A API do Supabase está fechada.** Uma chamada anônima a
    `https://<ref>.supabase.co/rest/v1/reserva?select=*` com a chave publicável
