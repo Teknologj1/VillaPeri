@@ -1,0 +1,84 @@
+# Guardas de produção.
+#
+# O CI em ci.yml responde "este código está são?". Este responde outra
+# pergunta, que ninguém estava fazendo: "o que está NO AR está são?".
+#
+# A diferença não é acadêmica. A Fase 2A passou em tudo no ci.yml e derrubou
+# produção por quatro dias, porque o ci.yml migra o seu Postgres descartável
+# antes de testar — ele nunca vive a divergência entre o código e o banco de
+# verdade. E as páginas cacheadas seguiram em HTTP 200, então nem o olho
+# humano percebeu.
+
+name: Produção
+
+on:
+  # Quando a Vercel termina de publicar. É aqui que a sonda vale mais: o
+  # código novo acabou de encostar no banco de verdade, pela primeira vez.
+  deployment_status:
+  # Rede de segurança. Pega o que não vem de deploy: dado que mudou, segredo
+  # que expirou, serviço do provedor fora.
+  schedule:
+    - cron: "37 11 * * *"
+  pull_request:
+  workflow_dispatch:
+
+
+jobs:
+  # ------------------------------------------------------------------
+  # Produção está servindo de verdade? Não precisa de segredo nenhum:
+  # tudo o que a sonda abre é público.
+  # ------------------------------------------------------------------
+  sondar:
+    if: >-
+      github.event_name != 'pull_request' &&
+      (github.event_name != 'deployment_status' ||
+       (github.event.deployment_status.state == 'success' &&
+        github.event.deployment.environment == 'Production'))
+    # Não roda em pull request de propósito: o que está no ar agora não diz
+    # nada sobre esta mudança, e uma queda alheia bloquearia o PR com um
+    # vermelho que não é dele. A pergunta do PR é a do outro trabalho.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - run: npm run prod:sondar
+
+  # ------------------------------------------------------------------
+  # O código deste pull request pede coluna que o banco de produção não
+  # tem? Este é o portão que faltava em 08/12/2026.
+  #
+  # Precisa de credencial de leitura ao banco de produção, porque "o que
+  # está aplicado lá" é um fato sobre lá. Sem o segredo o portão avisa que
+  # está desligado em vez de passar calado — portão que falha em silêncio é
+  # pior que portão nenhum, porque dá confiança sem dar garantia.
+  # ------------------------------------------------------------------
+  migracoes:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Conferir as migrações contra produção
+        env:
+          DATABASE_URL_SUPERUSER: ${{ secrets.DATABASE_URL_SUPERUSER }}
+        run: |
+          if [ -z "$DATABASE_URL_SUPERUSER" ]; then
+            m="O segredo DATABASE_URL_SUPERUSER nao esta configurado, entao ninguem"
+            m="$m esta conferindo se o banco de producao tem as migracoes que este"
+            m="$m codigo exige. Foi assim que a Fase 2A derrubou producao por quatro"
+            m="$m dias. Para ligar: Settings > Secrets and variables > Actions >"
+            m="$m New repository secret."
+            echo "::warning title=Portao desligado::$m"
+            exit 0
+          fi
+          npm run prod:migracoes
