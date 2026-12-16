@@ -279,11 +279,19 @@ describe("solicitação vinda do site", () => {
         criancas: 0,
       }),
     );
-    const [msg] = await dbOwner
+    // Pelo `paraQuem`, e não pela primeira linha que vier: são três mensagens
+    // para a mesma solicitação e o Postgres não promete ordem nenhuma sem
+    // `order by`. Lendo a primeira, este teste falhava de vez em quando com o
+    // texto do ANFITRIÃO na mão — que de fato não fala de garantia.
+    const fila = await dbOwner
       .select()
       .from(notificacao)
       .where(eq(notificacao.referenciaId, s.id));
-    expect(msg?.corpo).toContain("ainda não garante as datas");
+    const aoHospede = fila.filter((n) => n.paraQuem === "hospede");
+    expect(aoHospede).not.toHaveLength(0);
+    for (const msg of aoHospede) {
+      expect(msg.corpo).toContain("ainda não garante as datas");
+    }
   });
 });
 

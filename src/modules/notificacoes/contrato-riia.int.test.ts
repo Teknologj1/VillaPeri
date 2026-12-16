@@ -185,13 +185,17 @@ beforeEach(async () => {
   await dbOwner.delete(notificacao).where(eq(notificacao.anfitriaoId, anfitriaoId));
 });
 
-async function enfileirarWhatsapp(telefone: string, texto: string) {
+async function enfileirarWhatsapp(
+  telefone: string,
+  texto: string,
+  paraQuem: "hospede" | "anfitriao" = "hospede",
+) {
   return withTenant(anfitriaoId, (tx) =>
     enfileirar(tx, [
       {
         anfitriaoId,
         canal: "whatsapp",
-        paraQuem: "hospede",
+        paraQuem,
         destinatario: telefone,
         nomeDestinatario: "Hóspede de Ensaio",
         corpo: texto,
@@ -306,6 +310,7 @@ describe("contrato de envio com a DisparaAI", () => {
         "evento",
         "id",
         "nome",
+        "para_quem",
         "referencia",
         "telefone",
         "tentativa",
@@ -313,6 +318,7 @@ describe("contrato de envio com a DisparaAI", () => {
       ].sort(),
     );
     expect(d.canal).toBe("whatsapp");
+    expect(d.para_quem).toBe("hospede");
     expect(d.texto).toBe("Texto da mensagem.");
     expect(d.nome).toBe("Hóspede de Ensaio");
     expect(d.tentativa).toBe(1);
@@ -322,6 +328,21 @@ describe("contrato de envio com a DisparaAI", () => {
     // passando e o envio começa a ser recusado lá — por isso está escrito
     // aqui, para a próxima pessoa saber de que premissa dependemos.
     expect(typeof d.texto).toBe("string");
+  });
+
+  /*
+    `para_quem` existe por um pedido da DisparaAI, e vale a pena registrar o
+    motivo: o aviso de chegada e os que vão aos dois lados caem no número do
+    ANFITRIÃO. Sem este campo a IA deles lia a resposta dele como se fosse de
+    um hóspede e abria atendimento. Com ele, dá para separar quem é quem antes
+    de responder.
+  */
+  it("diz que a mensagem é do anfitrião quando o destino é a casa", async () => {
+    await enfileirarWhatsapp("5562999000007", "Chegada de hoje.", "anfitriao");
+    await drenarFila(anfitriaoId);
+
+    const d = JSON.parse(recebidas[0]!.cru) as Record<string, unknown>;
+    expect(d.para_quem).toBe("anfitriao");
   });
 });
 

@@ -106,6 +106,21 @@ export const POST = rota({
           email: d.email || null,
         },
         canal: "riia",
+        /*
+          O WhatsApp do hóspede fica com a RIIA, que está no meio da conversa.
+
+          Nosso WhatsApp automático sai pelo webhook dela e cai na MESMA
+          conversa: o hóspede via a RIIA perguntar "sinal ou total?" e, no
+          segundo seguinte, o Pix do sinal mandado pela casa, respondendo a
+          pergunta que ela acabara de fazer. Duas vozes no mesmo número, uma
+          atropelando a outra.
+
+          O e-mail continua saindo: é outro canal, não interrompe nada, e é o
+          registro escrito com código, prazo e Pix que o hóspede procura três
+          dias depois. E o anfitrião recebe tudo, porque nenhuma conversa dele
+          está em curso.
+        */
+        avisar: "sem-whatsapp-ao-hospede",
         minutosParaExpirar: MINUTOS_PARA_EXPIRAR,
         observacoes: d.observacao || null,
         autor: { tipo: "riia", chaveId: ctx.chave.id, conversaId: ctx.conversaId ?? undefined },
@@ -119,10 +134,9 @@ export const POST = rota({
       }
 
       /*
-        A pré-reserva manda ao hóspede a mensagem de primeiro contato, com o
-        Pix do sinal. A RIIA também recebe a `mensagemSugerida` abaixo e fala
-        na conversa — mas o e-mail e o WhatsApp automático saem por aqui, e
-        sem este drenar ficariam na fila até a varredura de amanhã.
+        O e-mail de primeiro contato e os avisos do anfitrião saem por aqui, e
+        sem este drenar ficariam na fila até a varredura de amanhã. Quem fala
+        com o hóspede no WhatsApp é a RIIA, com a `mensagemSugerida` abaixo.
 
         É a mesma lição da rota da ficha de registro: quando o resultado volta
         na resposta, a mensagem que não saiu passa despercebida, porque por um

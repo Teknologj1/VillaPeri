@@ -166,22 +166,52 @@ export type ReservaCompleta = {
 };
 
 /**
- * A ficha inteira, pelo código.
+ * A ficha inteira, pelo código — o da reserva ou o do pedido que a originou.
  *
  * Pelo código e não pelo id porque é o que a pessoa tem na mão: está no
  * e-mail do hóspede, na conversa do WhatsApp e no papel da portaria. A URL
  * fica legível e o atendente consegue digitá-la.
+ *
+ * Aceita os DOIS prefixos porque o hóspede não sabe que são dois sistemas. O
+ * `R-` é o código da reserva, e é o que vai na confirmação, no Pix, na ficha
+ * e no contrato. O `VP-` é o do pedido, e foi o que muita gente recebeu antes
+ * de o pedido virar pré-reserva na hora — está no "recebemos seu pedido" que
+ * ficou no WhatsApp dela.
+ *
+ * Quem digitava o `VP-` ouvia "não encontrei", tendo reserva: em produção há
+ * pedidos `convertida` exatamente nessa situação. O pedido guarda o elo pelo
+ * `solicitacaoId` da reserva, então resolver é uma consulta, não adivinhação.
+ *
+ * Isto NÃO afrouxa a identificação de ninguém: devolve a mesma ficha, e quem
+ * chama continua conferindo o telefone do titular. Um `VP-` cujo pedido nunca
+ * virou reserva segue sem resposta, porque reserva não há.
  */
 export async function buscarReservaPorCodigo(
   tx: Tx,
   codigo: string,
 ): Promise<ReservaCompleta | null> {
+  const procurado = codigo.trim().toUpperCase();
+
   const [linha] = await tx
     .select()
     .from(reserva)
-    .where(eq(reserva.codigo, codigo.toUpperCase()))
+    .where(eq(reserva.codigo, procurado))
     .limit(1);
-  return linha ? montarFicha(tx, linha) : null;
+  if (linha) return montarFicha(tx, linha);
+
+  const [pedido] = await tx
+    .select({ id: solicitacao.id })
+    .from(solicitacao)
+    .where(eq(solicitacao.codigo, procurado))
+    .limit(1);
+  if (!pedido) return null;
+
+  const [daSolicitacao] = await tx
+    .select()
+    .from(reserva)
+    .where(eq(reserva.solicitacaoId, pedido.id))
+    .limit(1);
+  return daSolicitacao ? montarFicha(tx, daSolicitacao) : null;
 }
 
 export async function buscarReservaPorId(

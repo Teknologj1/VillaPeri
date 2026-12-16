@@ -455,6 +455,65 @@ describe("criar_pre_reserva", () => {
     expect(ocupadas).toHaveLength(3);
   });
 
+  /*
+    O WhatsApp do hóspede fica com a RIIA, que está no meio da conversa.
+
+    Nosso WhatsApp automático sai pelo webhook dela e cairia na MESMA conversa:
+    o hóspede veria a RIIA perguntar "sinal ou total?" e, no segundo seguinte,
+    o Pix do sinal mandado pela casa — respondendo a pergunta que ela acabara
+    de fazer. Foi a DisparaAI que apontou, antes de isto ir ao ar.
+  */
+  it("não manda WhatsApp ao hóspede: quem fala com ele é a RIIA", async () => {
+    // Nada disso vem do `beforeEach` (ele não limpa `propriedade`): sem chave
+    // Pix a mensagem sai sem o bloco do Pix, e sem os contatos da casa não sai
+    // aviso nenhum ao anfitrião — que é metade do que este teste afirma.
+    // Devolvo tudo ao fim para não mudar, de lado, o que os testes seguintes
+    // enxergam.
+    await dbOwner
+      .update(propriedade)
+      .set({
+        chavePix: "contato@villaperi.com.br",
+        emailContato: "casa@teste.local",
+        whatsappContato: "5562999990000",
+      })
+      .where(eq(propriedade.anfitriaoId, anfitriaoId));
+
+    let avisos;
+    try {
+      // Com e-mail, que o `PRE_RESERVA` padrão não tem: é justamente o canal
+      // que precisa continuar saindo, e sem ele o teste não veria diferença
+      // entre "silenciou o WhatsApp" e "silenciou tudo".
+      await criarPreReserva(
+        pedido("/pre-reservas", { ...PRE_RESERVA, email: "carla@teste.local" }),
+      );
+
+      // Filtrado pelo anfitrião deste teste, não só pelo evento: sem isso ele
+      // enxerga as linhas que qualquer outro uso do banco de desenvolvimento
+      // deixou para trás, e falha (ou passa) pelo motivo errado.
+      avisos = (
+        await dbOwner
+          .select()
+          .from(notificacao)
+          .where(eq(notificacao.anfitriaoId, anfitriaoId))
+      ).filter((n) => n.evento === "pre_reserva.criada");
+    } finally {
+      await dbOwner
+        .update(propriedade)
+        .set({ chavePix: null, emailContato: null, whatsappContato: null })
+        .where(eq(propriedade.anfitriaoId, anfitriaoId));
+    }
+
+    const aoHospede = avisos.filter((n) => n.paraQuem === "hospede");
+    expect(aoHospede.map((n) => n.canal)).toEqual(["email"]);
+    // E o e-mail ainda leva o Pix: é o registro escrito que o hóspede procura
+    // três dias depois, e não interrompe conversa nenhuma.
+    expect(aoHospede[0]!.corpo).toContain("Pix");
+
+    // O anfitrião recebe pelos dois: nenhuma conversa dele está em curso.
+    const aCasa = avisos.filter((n) => n.paraQuem === "anfitriao");
+    expect(aCasa.map((n) => n.canal).sort()).toEqual(["email", "whatsapp"]);
+  });
+
   it("repetir com a mesma chave de idempotência não cria duas reservas", async () => {
     const a = await criarPreReserva(
       pedido("/pre-reservas", PRE_RESERVA, { idempotencia: "msg-1" }),

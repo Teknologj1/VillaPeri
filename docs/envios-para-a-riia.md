@@ -49,6 +49,7 @@ O endereço é de vocês. Mandem para nós e configuramos em
   "nome": "Carla Souza",
   "texto": "Olá, Carla!\n\nSua reserva na Villa Peri está confirmada.\n\nCódigo: R-4K7P\n…",
   "evento": "reserva.confirmada",
+  "para_quem": "hospede",
   "tentativa": 1,
   "referencia": { "tipo": "reserva", "id": "aaaa1111-…" }
 }
@@ -62,6 +63,7 @@ O endereço é de vocês. Mandem para nós e configuramos em
 | `nome` | Nome do destinatário, ou `null` |
 | `texto` | A mensagem pronta, em texto puro. Entregar como está |
 | `evento` | O fato que originou (seção 5) |
+| `para_quem` | `hospede` ou `anfitriao` — de quem é este número (seção 1.1) |
 | `tentativa` | Qual tentativa é esta, a partir de 1 |
 | `referencia` | A reserva ou solicitação a que se refere, ou `null` |
 
@@ -87,6 +89,25 @@ com aviso**. O banco do hóspede diz "chave inválida" ou "QR inválido", e ele
 conclui que a casa mandou um Pix quebrado. Ninguém nos liga para reclamar —
 simplesmente não paga, e a pré-reserva cai sozinha no fim do prazo. É a falha
 mais cara da lista justamente porque é silenciosa.
+
+### 1.1 `para_quem`, e por que ele existe
+
+Vocês perguntaram se dá para saber, pelo corpo, quem é o destinatário. Dá: o
+campo `para_quem` entrou por causa dessa pergunta.
+
+Nem toda mensagem que sai daqui é para um hóspede. O aviso de chegada do dia, o
+de pedido novo e o de reserva confirmada vão **ao número do anfitrião** — é a
+casa sendo avisada do que aconteceu, não um cliente sendo atendido. Sem esse
+campo, a resposta dele ("ok, obrigado") chegava à RIIA como se fosse de um
+hóspede, e ela abria atendimento para o dono da casa.
+
+- `hospede` — é um cliente. Respondeu? É atendimento.
+- `anfitriao` — é a casa. Respondeu? Não é atendimento: é o dono comentando um
+  aviso interno.
+
+O campo está em **todas** as mensagens, de todos os eventos. Onde os dois lados
+são avisados do mesmo fato, saem duas mensagens, cada uma com o seu
+`para_quem`.
 
 ---
 
@@ -238,7 +259,7 @@ inválido, hóspede bloqueou —, respondam `4xx` com um texto curto no corpo. E
 | `evento` | Quando | Para quem |
 | --- | --- | --- |
 | `solicitacao.criada` | Alguém pede reserva pelo site e as datas NÃO estão livres | Hóspede e anfitrião |
-| `pre_reserva.criada` | Nasce uma pré-reserva — **traz o Pix do sinal** | Hóspede e anfitrião |
+| `pre_reserva.criada` | Nasce uma pré-reserva — **traz o Pix do sinal** | Hóspede e anfitrião (ver ressalva) |
 | `solicitacao.descartada` | A recepção recusa um pedido do site | Hóspede |
 | `cobranca.enviada` | A recepção manda o Pix de novo, à mão — **traz o Pix** | Hóspede |
 | `reserva.confirmada` | O sinal entrou, ou a recepção confirmou à mão | Hóspede e anfitrião |
@@ -262,6 +283,17 @@ Quatro merecem atenção de vocês:
   única mensagem que o hóspede recebe nesse caminho — `solicitacao.criada`
   **não** sai junto, de propósito, para ele não receber dois WhatsApps
   seguidos sobre o mesmo pedido.
+- **Ressalva, e foi pergunta de vocês: pré-reserva criada pela RIIA não manda
+  WhatsApp ao hóspede.** Quando a pré-reserva nasce por `criar_pre_reserva`,
+  quem está conversando com o hóspede é a RIIA, naquele instante. Mandar o
+  nosso WhatsApp cairia na MESMA conversa: ela pergunta "sinal ou total?" e,
+  no segundo seguinte, chega o Pix do sinal mandado pela casa, respondendo a
+  pergunta que ela acabou de fazer. Então, nesse caminho, sai só o **e-mail**
+  ao hóspede — que é o registro escrito que ele procura três dias depois — e os
+  dois canais ao anfitrião. O Pix do sinal, no WhatsApp, é de vocês: peguem em
+  `obter_cobranca` com `parte=sinal` quando o hóspede escolher. Pelo site e
+  pelo balcão nada muda: lá não há conversa em curso, e o WhatsApp sai como
+  antes.
 - **`solicitacao.criada` mudou de significado.** Hoje ela sai só quando as
   datas pedidas NÃO estavam livres. É o aviso de "recebemos, vamos responder",
   não mais o aviso de todo pedido.
@@ -269,9 +301,10 @@ Quatro merecem atenção de vocês:
   antes de a pré-reserva cair, já com o Pix do sinal no corpo. Se chegar numa
   conversa que vocês ainda têm aberta, entregá-lo ali vale mais do que por
   e-mail: a pessoa responde no mesmo lugar onde combinou tudo.
-- **`checkin.hoje`** vai para o ANFITRIÃO, não para o hóspede. Se vocês
-  roteiam por `para_quem`, este é o único da lista que não é mensagem de
-  hóspede.
+- **`checkin.hoje`** vai para o ANFITRIÃO, não para o hóspede — é o único da
+  lista que nunca é mensagem de hóspede. Mas não é o único que chega ao número
+  dele: metade da tabela avisa os dois lados, e nesses casos saem duas
+  mensagens. Roteiem por `para_quem` (seção 1.1), não pelo `evento`.
 
 **Os quatro que levam Pix** — `pre_reserva.criada`, `cobranca.enviada`,
 `pre_reserva.a_vencer` e `saldo.a_vencer` — são os que a ressalva do fim da

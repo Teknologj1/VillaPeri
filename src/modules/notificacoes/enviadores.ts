@@ -18,6 +18,20 @@ export type MensagemParaEnviar = {
   id: string;
   destinatario: string;
   nomeDestinatario: string | null;
+  /**
+   * Hóspede ou anfitrião.
+   *
+   * Vai no corpo do webhook porque, sem ele, quem recebe não tem como saber.
+   * O `checkin.hoje` e as cópias de anfitrião de `reserva.confirmada`,
+   * `reserva.cancelada` e `pre_reserva.criada` chegam ao número do
+   * proprietário — e, se ele responder, a IA do outro lado o atende como se
+   * fosse hóspede, oferecendo a ele a reserva dele mesmo.
+   *
+   * O telefone não resolve: a casa pode usar o mesmo número de contato que
+   * aparece noutros lugares, e comparar números é adivinhação. O dado já
+   * existe na fila desde sempre; só não estava saindo.
+   */
+  paraQuem: "hospede" | "anfitriao";
   assunto: string | null;
   corpo: string;
   /** O fato que originou a mensagem, ex.: `reserva.confirmada`. */
@@ -188,6 +202,7 @@ export function enviadorRiiaWebhook(url: string, segredo: string): Enviador {
         nome: m.nomeDestinatario,
         texto: m.corpo,
         evento: m.evento,
+        para_quem: m.paraQuem,
         tentativa: m.tentativa,
         referencia: m.referenciaTipo
           ? { tipo: m.referenciaTipo, id: m.referenciaId }
