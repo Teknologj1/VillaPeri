@@ -168,7 +168,7 @@ export async function criarSolicitacao(
             destinatario: criada.email,
             nomeDestinatario: criada.nome,
             ...paraHospede,
-            evento: "solicitacao.criada",
+            evento: "solicitacao.criada" as const,
             referenciaTipo: "solicitacao",
             referenciaId: criada.id,
           },
@@ -184,7 +184,7 @@ export async function criarSolicitacao(
             nomeDestinatario: criada.nome,
             assunto: null,
             corpo: paraHospede.corpo,
-            evento: "solicitacao.criada",
+            evento: "solicitacao.criada" as const,
             referenciaTipo: "solicitacao",
             referenciaId: criada.id,
           },
@@ -199,7 +199,7 @@ export async function criarSolicitacao(
             destinatario: propriedade.emailContato,
             nomeDestinatario: propriedade.nome,
             ...paraAnfitriao,
-            evento: "solicitacao.criada",
+            evento: "solicitacao.criada" as const,
             referenciaTipo: "solicitacao",
             referenciaId: criada.id,
           },
@@ -215,7 +215,7 @@ export async function criarSolicitacao(
             nomeDestinatario: propriedade.nome,
             assunto: null,
             corpo: paraAnfitriao.corpo,
-            evento: "solicitacao.criada",
+            evento: "solicitacao.criada" as const,
             referenciaTipo: "solicitacao",
             referenciaId: criada.id,
           },
@@ -561,7 +561,7 @@ async function avisarPreReserva(tx: Tx, anfitriaoId: string, reservaId: string) 
   const paraAnfitriao = preReservaParaAnfitriao(dados);
   const base = {
     anfitriaoId,
-    evento: "pre_reserva.criada",
+    evento: "pre_reserva.criada" as const,
     referenciaTipo: "reserva",
     referenciaId: reservaId,
   };
@@ -911,7 +911,7 @@ async function avisarConfirmacao(tx: Tx, anfitriaoId: string, reservaId: string)
   const paraAnfitriao = reservaConfirmadaParaAnfitriao(dados);
   const base = {
     anfitriaoId,
-    evento: "reserva.confirmada",
+    evento: "reserva.confirmada" as const,
     referenciaTipo: "reserva",
     referenciaId: reservaId,
   };
@@ -981,7 +981,7 @@ async function avisarCancelamento(
   const paraAnfitriao = reservaCanceladaParaAnfitriao(dados);
   const base = {
     anfitriaoId,
-    evento: "reserva.cancelada",
+    evento: "reserva.cancelada" as const,
     referenciaTipo: "reserva",
     referenciaId: reservaId,
   };
@@ -1087,7 +1087,7 @@ export async function mudarStatusDoPedido(
               destinatario: antes.email,
               nomeDestinatario: antes.nome,
               ...texto,
-              evento: "solicitacao.descartada",
+              evento: "solicitacao.descartada" as const,
               referenciaTipo: "solicitacao",
               referenciaId: antes.id,
             },
@@ -1103,7 +1103,7 @@ export async function mudarStatusDoPedido(
               nomeDestinatario: antes.nome,
               assunto: null,
               corpo: texto.corpo,
-              evento: "solicitacao.descartada",
+              evento: "solicitacao.descartada" as const,
               referenciaTipo: "solicitacao",
               referenciaId: antes.id,
             },

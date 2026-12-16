@@ -1,3 +1,10 @@
+export {
+  EVENTOS,
+  EVENTOS_COM_PIX,
+  TODOS_OS_EVENTOS,
+  type Evento,
+} from "./eventos";
+
 /**
  * Superfície pública do módulo Notificações.
  *

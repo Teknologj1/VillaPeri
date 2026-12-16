@@ -7,6 +7,7 @@ import { buscarPropriedade, listarUnidades } from "@/modules/anfitriao";
 import { type Autor, auditar } from "@/modules/auditoria";
 import { CASA } from "@/modules/conteudo";
 import {
+  type Evento,
   agradecimentoParaHospede,
   chegadaDeHojeParaAnfitriao,
   cobrancaParaHospede,
@@ -31,7 +32,7 @@ import { hospede, pagamento, reserva } from "./schema";
 const DIAS_DE_ANTECEDENCIA = 3;
 
 /** O evento, que também é a marca de "este já foi avisado". */
-const EVENTO = "saldo.a_vencer";
+const EVENTO: Evento = "saldo.a_vencer";
 
 export type ResultadoDosLembretes = {
   avisados: { codigo: string; saldoCentavos: number }[];
@@ -260,7 +261,7 @@ export async function enviarCobrancaAoHospede(
 
   const base = {
     anfitriaoId,
-    evento: "cobranca.enviada",
+    evento: "cobranca.enviada" as const,
     referenciaTipo: "reserva",
     referenciaId: reservaId,
     paraQuem: "hospede" as const,
@@ -318,7 +319,7 @@ export type ResultadoDaVarredura = {
 /** Canais do hóspede, montados uma vez só porque as quatro varreduras repetem. */
 function paraOHospede(
   anfitriaoId: string,
-  evento: string,
+  evento: Evento,
   reservaId: string,
   contato: { nome: string; email: string | null; telefone: string | null },
   texto: { assunto: string; corpo: string },
@@ -641,7 +642,7 @@ export async function avisarChegadasDeHoje(
 
     const base = {
       anfitriaoId,
-      evento: "checkin.hoje",
+      evento: "checkin.hoje" as const,
       referenciaTipo: "reserva",
       referenciaId: c.id,
       paraQuem: "anfitriao" as const,

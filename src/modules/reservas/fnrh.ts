@@ -92,7 +92,7 @@ export async function enviarLinkDaFnrh(
 
   const base = {
     anfitriaoId,
-    evento: "fnrh.link_enviado",
+    evento: "fnrh.link_enviado" as const,
     referenciaTipo: "reserva",
     referenciaId: reservaId,
     paraQuem: "hospede" as const,

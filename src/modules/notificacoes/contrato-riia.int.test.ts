@@ -195,7 +195,7 @@ async function enfileirarWhatsapp(telefone: string, texto: string) {
         destinatario: telefone,
         nomeDestinatario: "Hóspede de Ensaio",
         corpo: texto,
-        evento: "teste-contrato",
+        evento: "reserva.confirmada",
         referenciaTipo: "reserva",
         referenciaId: randomUUID(),
       },
