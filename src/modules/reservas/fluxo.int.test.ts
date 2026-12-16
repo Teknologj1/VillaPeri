@@ -28,10 +28,13 @@ import { notificacao } from "@/modules/notificacoes/schema";
 import { politicaCancelamento, regraTarifa } from "@/modules/tarifas/schema";
 
 import { hospede, pagamento, reserva, solicitacao } from "./schema";
+import { listarFluxo } from "./consultas";
+import { ETAPAS_ABERTAS } from "./etapas";
 import {
   criarReserva,
   criarSolicitacao,
   mudarStatus,
+  mudarStatusDoPedido,
   pedirComoPreReserva,
   registrarPagamento,
 } from "./service";
@@ -472,5 +475,185 @@ describe("o freio da confirmação manual", () => {
     );
 
     expect(await avisos("fnrh.link_enviado")).toHaveLength(primeira.length);
+  });
+});
+
+describe("a lista única", () => {
+  it("junta pedido e reserva, sem contar duas vezes quem virou os dois", async () => {
+    // Um pedido que vira pré-reserva, e um pedido solto que fica pedido.
+    const { reserva: pre } = await pedirPeloSite();
+    const solto = await withTenant(anfitriaoId, (tx) =>
+      criarSolicitacao(tx, anfitriaoId, {
+        nome: "João",
+        telefone: "62977776666",
+        entrada: "2027-09-10",
+        saida: "2027-09-12",
+        adultos: 2,
+        criancas: 0,
+        origem: "whatsapp",
+      }),
+    );
+
+    const itens = await withTenant(anfitriaoId, (tx) => listarFluxo(tx));
+
+    /*
+      Duas linhas, não três. O pedido que virou pré-reserva está representado
+      pela reserva: mostrar os dois seria a tela contando duas vezes a mesma
+      pessoa, que é metade do motivo de as duas telas terem sido fundidas.
+    */
+    expect(itens).toHaveLength(2);
+    expect(itens.map((i) => i.codigo).sort()).toEqual(
+      [pre.codigo, solto.codigo].sort(),
+    );
+
+    const daReserva = itens.find((i) => i.tipo === "reserva")!;
+    expect(daReserva.etapa).toBe("aguardando_sinal");
+    expect(daReserva.statusReserva).toBe("pre_reserva");
+    expect(daReserva.expiraEm).toBeTruthy();
+
+    const doPedido = itens.find((i) => i.tipo === "pedido")!;
+    expect(doPedido.etapa).toBe("pedido");
+    expect(doPedido.statusPedido).toBe("nova");
+    expect(doPedido.statusReserva).toBeNull();
+    expect(doPedido.pagoCentavos).toBe(0);
+  });
+
+  it("o descartado some da lista aberta e volta na encerrada", async () => {
+    await withTenant(anfitriaoId, async (tx) => {
+      const p = await criarSolicitacao(tx, anfitriaoId, {
+        nome: "Quem desistiu",
+        telefone: "62966665555",
+        entrada: "2027-10-01",
+        saida: "2027-10-03",
+        adultos: 2,
+        criancas: 0,
+      });
+      await mudarStatusDoPedido(tx, anfitriaoId, p.id, "descartada", {}, AUTOR);
+    });
+
+    const abertas = await withTenant(anfitriaoId, (tx) => listarFluxo(tx));
+    expect(abertas).toHaveLength(0);
+
+    const encerradas = await withTenant(anfitriaoId, (tx) =>
+      listarFluxo(tx, { etapas: ["encerrada"] }),
+    );
+    expect(encerradas).toHaveLength(1);
+    expect(encerradas[0]!.nome).toBe("Quem desistiu");
+  });
+
+  it("as abertas vêm da chegada mais próxima; as encerradas, da mais recente", async () => {
+    await withTenant(anfitriaoId, async (tx) => {
+      for (const [entrada, saida] of [
+        ["2027-08-10", "2027-08-12"],
+        ["2027-02-10", "2027-02-12"],
+        ["2027-05-10", "2027-05-12"],
+      ]) {
+        await criarSolicitacao(tx, anfitriaoId, {
+          nome: `Pedido ${entrada}`,
+          telefone: "62955554444",
+          entrada: entrada!,
+          saida: saida!,
+          adultos: 2,
+          criancas: 0,
+        });
+      }
+    });
+
+    const abertas = await withTenant(anfitriaoId, (tx) => listarFluxo(tx));
+    expect(abertas.map((i) => i.entrada)).toEqual([
+      "2027-02-10",
+      "2027-05-10",
+      "2027-08-10",
+    ]);
+
+    // Encerrados: o fim da fila é o que interessa, então a ordem se inverte.
+    await withTenant(anfitriaoId, async (tx) => {
+      for (const i of abertas) {
+        await mudarStatusDoPedido(tx, anfitriaoId, i.id, "descartada", {}, AUTOR);
+      }
+    });
+    const encerradas = await withTenant(anfitriaoId, (tx) =>
+      listarFluxo(tx, { etapas: ["encerrada"] }),
+    );
+    expect(encerradas.map((i) => i.entrada)).toEqual([
+      "2027-08-10",
+      "2027-05-10",
+      "2027-02-10",
+    ]);
+  });
+
+  it("a busca acha tanto pelo nome do pedido quanto pelo código da reserva", async () => {
+    const { reserva: pre } = await pedirPeloSite();
+    await withTenant(anfitriaoId, (tx) =>
+      criarSolicitacao(tx, anfitriaoId, {
+        nome: "Procurada Silva",
+        telefone: "62944443333",
+        entrada: "2027-11-01",
+        saida: "2027-11-03",
+        adultos: 2,
+        criancas: 0,
+      }),
+    );
+
+    const porNome = await withTenant(anfitriaoId, (tx) =>
+      listarFluxo(tx, { busca: "Procurada" }),
+    );
+    expect(porNome).toHaveLength(1);
+    expect(porNome[0]!.tipo).toBe("pedido");
+
+    const porCodigo = await withTenant(anfitriaoId, (tx) =>
+      listarFluxo(tx, { busca: pre.codigo }),
+    );
+    expect(porCodigo).toHaveLength(1);
+    expect(porCodigo[0]!.tipo).toBe("reserva");
+
+    /*
+      E pelo código do PEDIDO, que é o caso que faltava: eu tinha testado nome
+      de pedido e código de reserva, e a combinação que sobrava — código de
+      pedido — passava dos dois jeitos. Tirar `solicitacao.codigo` do `or` não
+      derrubava nada. É o código que o hóspede tem na mão, no e-mail que
+      recebeu; buscar por ele é o que a recepção faz quando ele liga.
+    */
+    const peloCodigoDoPedido = await withTenant(anfitriaoId, (tx) =>
+      listarFluxo(tx, { busca: porNome[0]!.codigo }),
+    );
+    expect(peloCodigoDoPedido).toHaveLength(1);
+    expect(peloCodigoDoPedido[0]!.nome).toBe("Procurada Silva");
+  });
+
+  /*
+    As duas pontas na MESMA lista, que era o que faltava: eu tinha testado a
+    ordem das abertas numa chamada e a das encerradas noutra, e a primeira
+    chave da ordenação — aberto antes de encerrado — não era exercida por
+    nenhuma das duas. Embaralhar as duas metades não derrubava teste nenhum.
+  */
+  it("numa lista com os dois, o que espera alguém vem antes do que fechou", async () => {
+    await withTenant(anfitriaoId, async (tx) => {
+      // O encerrado tem chegada MAIS PRÓXIMA que a aberta, de propósito: se a
+      // ordem olhasse só a data, ele viria primeiro.
+      const velho = await criarSolicitacao(tx, anfitriaoId, {
+        nome: "Fechado e antigo",
+        telefone: "62933332222",
+        entrada: "2027-01-05",
+        saida: "2027-01-07",
+        adultos: 2,
+        criancas: 0,
+      });
+      await mudarStatusDoPedido(tx, anfitriaoId, velho.id, "descartada", {}, AUTOR);
+
+      await criarSolicitacao(tx, anfitriaoId, {
+        nome: "Aberto e distante",
+        telefone: "62922221111",
+        entrada: "2027-12-20",
+        saida: "2027-12-22",
+        adultos: 2,
+        criancas: 0,
+      });
+    });
+
+    const tudo = await withTenant(anfitriaoId, (tx) =>
+      listarFluxo(tx, { etapas: [...ETAPAS_ABERTAS, "encerrada"] }),
+    );
+    expect(tudo.map((i) => i.nome)).toEqual(["Aberto e distante", "Fechado e antigo"]);
   });
 });

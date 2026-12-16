@@ -96,9 +96,16 @@ describe("quem enfileira, entrega", () => {
     Nada no typecheck, no lint ou nos testes de unidade pegaria isso: é uma
     chamada ausente, não uma chamada errada.
   */
+  /*
+    `acoes*.ts`, não `acoes.ts` exato. A tela de pedidos foi fundida na de
+    reservas e o arquivo de ações virou `acoes-pedido.ts` por um instante —
+    tempo suficiente para a contagem de testes cair de 362 para 360 sem
+    nenhuma falha. Um arquivo que sai da vista desta guarda é exatamente o
+    defeito que ela existe para pegar, e ela o deixou sair calada.
+  */
   const acoes = arquivos(
     RAIZ_APP,
-    (n) => n === "acoes.ts" || n === "route.ts",
+    (n) => /^acoes.*\.ts$/.test(n) || n === "route.ts",
   ).filter((c) => !c.includes("/api/cron/"));
 
   const queEnfileiram = acoes.filter((caminho) => {

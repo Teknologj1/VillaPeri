@@ -12,6 +12,19 @@
  * para cá.
  */
 export {
+  COR_ETAPA,
+  ETAPAS_ABERTAS,
+  ROTULO_ETAPA,
+  TODAS_AS_ETAPAS,
+  type DeQuem,
+  type Etapa,
+  type OQueFalta,
+  etapaDaReserva,
+  etapaDoPedido,
+  oQueFalta,
+} from "./etapas";
+
+export {
   ACAO_PARA,
   ROTULO_STATUS,
   TODOS_OS_STATUS,

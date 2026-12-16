@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { comoNoite } from "@/lib/data";
-import { TODOS_OS_STATUS, type StatusReserva } from "@/modules/reservas";
+import { TODAS_AS_ETAPAS, type Etapa } from "@/modules/reservas";
 
 import { Filtro, Lista, type Filtros } from "./Lista";
 
@@ -24,18 +24,16 @@ function noite(valor: string | string[] | undefined): string | undefined {
 }
 
 /**
- * Só status que existem na máquina entram no filtro.
+ * Só etapas que existem entram no filtro.
  *
- * Vem da URL, logo de fora: sem esta peneira, `?status=qualquer_coisa`
- * chegaria ao `in (...)` do banco. O Postgres recusaria o valor desconhecido
- * do enum com erro, e a tela quebraria para quem mexeu na URL — mas filtrar
- * aqui é o hábito que mantém verdade a frase "o que vem de fora é validado".
+ * Vem da URL, logo de fora: sem esta peneira, `?etapa=qualquer_coisa` chegaria
+ * à conversão para status e sairia como lista vazia — tela em branco sem dizer
+ * por quê. Filtrar aqui é o hábito que mantém verdade a frase "o que vem de
+ * fora é validado".
  */
-function statusValidos(valor: string | string[] | undefined): StatusReserva[] {
+function etapasValidas(valor: string | string[] | undefined): Etapa[] {
   const lista = Array.isArray(valor) ? valor : valor ? [valor] : [];
-  return lista.filter((s): s is StatusReserva =>
-    (TODOS_OS_STATUS as string[]).includes(s),
-  );
+  return lista.filter((e): e is Etapa => (TODAS_AS_ETAPAS as string[]).includes(e));
 }
 
 async function Conteudo({
@@ -45,7 +43,7 @@ async function Conteudo({
 }) {
   const q = await searchParams;
   const filtros: Filtros = {
-    status: statusValidos(q.status),
+    etapas: etapasValidas(q.etapa),
     de: noite(q.de),
     ate: noite(q.ate),
     busca: Array.isArray(q.busca) ? q.busca[0] : q.busca,

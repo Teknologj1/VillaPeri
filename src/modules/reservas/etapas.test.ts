@@ -130,6 +130,77 @@ describe("o que falta, e de quem é a bola", () => {
     expect(r.frase).toBe("confirmar o pagamento");
   });
 
+  /*
+    Vencida, a pré-reserva continua segurando as noites até alguém confirmar
+    ou cancelar. A lista dizia "com o hóspede · pagar o sinal · segura até" com
+    data no passado: errada no dono e mentindo na data. Quem tem de agir é a
+    casa, porque é ela quem destrava o calendário.
+  */
+  it("prazo vencido devolve a bola para a casa", () => {
+    const r = oQueFalta({
+      etapa: "aguardando_sinal",
+      pagoCentavos: 0,
+      temChavePix: true,
+      vencida: true,
+    });
+    expect(r.deQuem).toBe("casa");
+    expect(r.frase).toContain("prazo venceu");
+  });
+
+  /*
+    E a ordem outra vez: pagamento lançado numa pré-reserva vencida é hóspede
+    que pagou em cima da hora. O passo é confirmar, não cancelar — cancelar
+    aqui devolveria o dinheiro de alguém que fez tudo certo.
+  */
+  it("pagamento numa pré-reserva vencida ainda manda confirmar", () => {
+    const r = oQueFalta({
+      etapa: "aguardando_sinal",
+      pagoCentavos: 55_080,
+      vencida: true,
+    });
+    expect(r.frase).toBe("confirmar o pagamento");
+  });
+
+  it("sem chave Pix, o prazo vencido vem primeiro: a data está presa", () => {
+    const r = oQueFalta({
+      etapa: "aguardando_sinal",
+      pagoCentavos: 0,
+      temChavePix: false,
+      vencida: true,
+    });
+    expect(r.frase).toContain("prazo venceu");
+  });
+
+  it("aprovação vencida também pede decisão, não espera", () => {
+    const r = oQueFalta({ etapa: "aguardando_aprovacao", vencida: true });
+    expect(r.deQuem).toBe("casa");
+    expect(r.frase).toContain("prazo venceu");
+  });
+
+  /*
+    Reserva confirmada cuja estadia já acabou é reserva que ninguém fechou. A
+    tela mandava enviar a ficha de registro de uma hospedagem terminada —
+    ficha de entrada para quem já foi embora.
+  */
+  it("estadia terminada pede fecho, não ficha", () => {
+    const r = oQueFalta({
+      etapa: "confirmada",
+      fnrhStatus: "nao_enviada",
+      estadiaPassou: true,
+    });
+    expect(r.deQuem).toBe("casa");
+    expect(r.frase).toContain("já terminou");
+  });
+
+  it("estadia por vir segue pedindo a ficha", () => {
+    const r = oQueFalta({
+      etapa: "confirmada",
+      fnrhStatus: "nao_enviada",
+      estadiaPassou: false,
+    });
+    expect(r.frase).toBe("enviar a ficha de registro");
+  });
+
   it("a aprovação de desconto é de quem pode aprovar", () => {
     const r = oQueFalta({ etapa: "aguardando_aprovacao" });
     expect(r.deQuem).toBe("casa");

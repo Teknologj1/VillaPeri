@@ -111,6 +111,20 @@ export function oQueFalta(d: {
   totalCentavos?: number;
   /** Se a casa tem chave Pix cadastrada. Sem ela o sinal não é cobrável. */
   temChavePix?: boolean;
+  /**
+   * Se o prazo da pré-reserva já passou, por `vencida()`.
+   *
+   * Recebido pronto, e não calculado aqui, porque "agora" é decisão de quem
+   * lê — a mesma razão de `vencida` ser pura. Esta função não vê relógio.
+   */
+  vencida?: boolean;
+  /**
+   * Se a estadia já terminou — a saída é anterior a hoje.
+   *
+   * Como `vencida`, vem pronto: a função não vê relógio, e quem lê decide
+   * quando é agora.
+   */
+  estadiaPassou?: boolean;
 }): OQueFalta {
   switch (d.etapa) {
     case "pedido":
@@ -134,6 +148,25 @@ export function oQueFalta(d: {
       if ((d.pagoCentavos ?? 0) > 0) {
         return { deQuem: "casa", frase: "confirmar o pagamento" };
       }
+      /*
+        Prazo vencido devolve a bola para a casa.
+
+        A lista dizia "com o hóspede · pagar o sinal · segura até" com data no
+        passado — errada no dono e mentindo na data. Vencida, a pré-reserva
+        ainda segura as noites no calendário até alguém confirmar ou cancelar,
+        e é justamente por isso que o próximo passo é da casa: enquanto
+        ninguém decide, a data fica presa por uma reserva que já morreu.
+
+        Depois do pagamento, de propósito: dinheiro lançado numa pré-reserva
+        vencida é um hóspede que pagou em cima da hora, e aí o passo é
+        confirmar, não cancelar.
+      */
+      if (d.vencida) {
+        return {
+          deQuem: "casa",
+          frase: "o prazo venceu — confirmar ou cancelar para liberar a data",
+        };
+      }
       if (d.temChavePix === false) {
         return {
           deQuem: "casa",
@@ -145,10 +178,28 @@ export function oQueFalta(d: {
     case "aguardando_aprovacao":
       return {
         deQuem: "casa",
-        frase: "aprovar o desconto (Gerente ou Proprietário)",
+        frase: d.vencida
+          ? "o prazo venceu — aprovar ou cancelar para liberar a data"
+          : "aprovar o desconto (Gerente ou Proprietário)",
       };
 
     case "confirmada": {
+      /*
+        Estadia que já passou e reserva que segue "confirmada" é reserva que
+        ninguém fechou. A lista dizia "falta enviar a ficha de registro" de uma
+        hospedagem terminada três semanas antes — conselho que, seguido, manda
+        a ficha de entrada para quem já foi embora.
+
+        Antes da ficha porque é ele que importa: enquanto não se conclui, a
+        reserva continua no topo da lista das abertas, empurrando para baixo o
+        que de fato espera alguém.
+      */
+      if (d.estadiaPassou) {
+        return {
+          deQuem: "casa",
+          frase: "a estadia já terminou — concluir ou marcar não comparecimento",
+        };
+      }
       if (d.fnrhStatus === "nao_enviada") {
         return { deQuem: "casa", frase: "enviar a ficha de registro" };
       }
