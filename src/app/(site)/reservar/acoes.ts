@@ -7,7 +7,12 @@ import { withTenant } from "@/db/tenant";
 import { anfitriaoDaCasa } from "@/lib/anfitriao-publico";
 import { entregarEmSeguida } from "@/lib/entregar";
 import { comoNoite } from "@/lib/data";
-import { contarSolicitacoesRecentes, criarSolicitacao } from "@/modules/reservas";
+import { NoiteIndisponivelError } from "@/modules/calendario";
+import {
+  contarSolicitacoesRecentes,
+  criarSolicitacao,
+  pedirComoPreReserva,
+} from "@/modules/reservas";
 
 const esquema = z.object({
   nome: z.string().trim().min(2, "Informe seu nome.").max(120),
@@ -31,11 +36,27 @@ export type EstadoDoPedido = { erro: string } | null;
 const LIMITE_POR_TELEFONE = 3;
 
 /**
+ * Quanto tempo a pré-reserva nascida do site segura as noites.
+ *
+ * Seis horas, contra as 24 do balcão, e a diferença é proposital. A
+ * especificação original dizia que o pedido do site NÃO devia segurar noites,
+ * porque formulário aberto que reserva datas é formulário que robô usa para
+ * travar o calendário. O risco não sumiu porque mudamos de ideia — passou a
+ * ser contido por três coisas em vez de uma: o limite por telefone, este
+ * prazo curto, e a expiração, que devolve as noites sozinha.
+ *
+ * Seis horas são de sobra para quem está decidindo agora e curtas o bastante
+ * para que um ataque precise insistir a noite inteira para manter uma data
+ * presa.
+ */
+const MINUTOS_DO_SITE = 6 * 60;
+
+/**
  * Registra o pedido e leva à página de confirmação.
  *
- * O pedido NÃO segura as noites — é a decisão da especificação, e é por isso
- * que o formulário pode ficar aberto a qualquer visitante. O que protege o
- * sistema aqui é o limite por telefone, não o calendário.
+ * Dois desfechos, e o formulário é o mesmo: com as datas livres o pedido vira
+ * pré-reserva na hora e as noites ficam guardadas; com as datas ocupadas ele
+ * fica sendo pedido, e a recepção responde com as opções próximas.
  */
 export async function solicitarReserva(
   _estado: EstadoDoPedido,
@@ -61,40 +82,74 @@ export async function solicitarReserva(
   if (!anfitriaoId) return { erro: "Não foi possível registrar o pedido agora." };
 
   const umaHoraAtras = new Date(Date.now() - 60 * 60_000);
+  const comum = {
+    nome: d.nome,
+    telefone: d.telefone,
+    email: d.email || null,
+    entrada,
+    saida,
+    adultos: d.adultos,
+    criancas: d.criancas,
+    totalCotadoCentavos: d.totalCentavos ?? null,
+    origem: "site" as const,
+    observacao: d.observacao || null,
+  };
 
-  const codigo = await withTenant(anfitriaoId, async (tx) => {
-    // Freio simples contra repetição: o mesmo telefone não abre dezenas de
-    // pedidos em sequência. Não substitui proteção contra robôs, mas segura
-    // o caso comum de quem clica várias vezes.
-    const recentes = await contarSolicitacoesRecentes(tx, d.telefone, umaHoraAtras);
-    if (recentes >= LIMITE_POR_TELEFONE) return null;
+  /*
+    O caminho rápido: datas livres viram pré-reserva na hora, com a mensagem
+    única que traz o Pix. A decisão de como fazer isso mora no módulo; aqui
+    fica só a política da porta de entrada — o limite por telefone — e o que
+    fazer quando a corrida acontece.
+  */
+  let resultado: { codigo: string; segurou: boolean } | null = null;
+  try {
+    resultado = await withTenant(anfitriaoId, async (tx) => {
+      const recentes = await contarSolicitacoesRecentes(tx, d.telefone, umaHoraAtras);
+      if (recentes >= LIMITE_POR_TELEFONE) return null;
 
-    const criada = await criarSolicitacao(tx, anfitriaoId, {
-      nome: d.nome,
-      telefone: d.telefone,
-      email: d.email || null,
-      entrada,
-      saida,
-      adultos: d.adultos,
-      criancas: d.criancas,
-      totalCotadoCentavos: d.totalCentavos ?? null,
-      origem: "site",
-      observacao: d.observacao || null,
+      const presa = await pedirComoPreReserva(tx, anfitriaoId, {
+        ...comum,
+        minutosParaExpirar: MINUTOS_DO_SITE,
+        autor: { tipo: "sistema" },
+      });
+      return presa ? { codigo: presa.codigo, segurou: true } : null;
+    });
+  } catch (erro) {
+    if (!(erro instanceof NoiteIndisponivelError)) throw erro;
+    // Cai no caminho de baixo: vira pedido simples, e a recepção responde.
+  }
+
+  /*
+    O caminho lento: datas ocupadas, fora do mínimo ou longe demais. Vira o
+    pedido de sempre, com os quatro avisos, e alguém responde.
+
+    O limite por telefone é reconferido aqui porque a transação de cima pode
+    ter sido desfeita pela corrida — e um freio que só vale num dos dois
+    caminhos não é freio.
+  */
+  if (!resultado) {
+    const codigo = await withTenant(anfitriaoId, async (tx) => {
+      const recentes = await contarSolicitacoesRecentes(tx, d.telefone, umaHoraAtras);
+      if (recentes >= LIMITE_POR_TELEFONE) return null;
+      const criada = await criarSolicitacao(tx, anfitriaoId, comum);
+      return criada.codigo;
     });
 
-    return criada.codigo;
-  });
-
-  if (!codigo) {
-    return {
-      erro:
-        "Você já enviou alguns pedidos na última hora. Fale com a gente direto no WhatsApp.",
-    };
+    if (!codigo) {
+      return {
+        erro:
+          "Você já enviou alguns pedidos na última hora. Fale com a gente direto no WhatsApp.",
+      };
+    }
+    resultado = { codigo, segurou: false };
   }
 
   // Os avisos saem logo depois da resposta, não na próxima passada do cron:
   // quem acabou de pedir espera a confirmação em minutos, não em horas.
   entregarEmSeguida(anfitriaoId);
 
-  redirect(`/reservar/enviado?codigo=${encodeURIComponent(codigo)}`);
+  redirect(
+    `/reservar/enviado?codigo=${encodeURIComponent(resultado.codigo)}` +
+      (resultado.segurou ? "&segurou=1" : ""),
+  );
 }

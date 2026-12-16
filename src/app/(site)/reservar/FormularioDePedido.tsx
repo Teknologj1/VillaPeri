@@ -95,9 +95,14 @@ export function FormularioDePedido({
         {enviando ? "Enviando…" : "Solicitar reserva"}
       </button>
 
+      {/* Deixou de prometer que o pedido não garante nada: quando as datas
+          estão livres, ele vira pré-reserva na hora e as segura por seis
+          horas. Como o desfecho depende do calendário, o texto fala dos dois
+          — e a página seguinte diz qual dos dois aconteceu. */}
       <p className="text-sm text-tinta-suave">
-        O pedido não garante as datas. Vamos conferir a disponibilidade e
-        responder pelo WhatsApp com a confirmação e as instruções de pagamento.
+        Se as datas estiverem livres, elas ficam guardadas na hora e você
+        recebe o Pix do sinal pelo WhatsApp. Se já estiverem ocupadas,
+        respondemos com as opções mais próximas.
       </p>
     </form>
   );

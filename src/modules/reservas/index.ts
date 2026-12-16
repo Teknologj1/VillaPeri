@@ -97,6 +97,7 @@ export {
   mudarStatusDoPedido,
   criarSolicitacao,
   mudarStatus,
+  pedirComoPreReserva,
   registrarPagamento,
 } from "./service";
 

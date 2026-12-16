@@ -7,7 +7,12 @@ import { type Noite, diferencaEmDias, noitesDaEstadia } from "@/lib/data";
 import { apenasDigitos, telefoneCanonico } from "@/lib/telefone";
 import { buscarPropriedade, listarTipos } from "@/modules/anfitriao";
 import { type Autor, auditar } from "@/modules/auditoria";
-import { NoiteIndisponivelError, liberarNoitesPorOrigem, ocuparNoites } from "@/modules/calendario";
+import {
+  NoiteIndisponivelError,
+  consultarDisponibilidade,
+  liberarNoitesPorOrigem,
+  ocuparNoites,
+} from "@/modules/calendario";
 import { CASA } from "@/modules/conteudo";
 import {
   enfileirar,
@@ -94,9 +99,12 @@ export type DadosDaSolicitacaoNova = {
 /**
  * Registra um pedido vindo do site e avisa as duas partes.
  *
- * NÃO segura as noites, por decisão da especificação: um formulário aberto
- * que reserva datas é um formulário que robôs usam para travar o calendário.
- * A recepção confere e converte em pré-reserva, que aí sim segura.
+ * Por si só NÃO segura as noites: um formulário aberto que reserva datas é um
+ * formulário que robôs usam para travar o calendário. Quem segura é
+ * `pedirComoPreReserva`, que chama esta função e cria a reserva em seguida —
+ * e que só faz isso com as datas livres, prazo curto e limite por telefone.
+ * Pedido que fica sendo pedido é o caminho de quem pediu data ocupada: a
+ * recepção confere e responde.
  *
  * As quatro mensagens (hóspede e anfitrião, por e-mail e WhatsApp) são
  * enfileiradas NA MESMA transação: se o pedido não for gravado, ninguém
@@ -426,6 +434,79 @@ export async function criarReserva(
  * com o recado para a casa. Deixar isto lançar desfaria a reserva inteira por
  * causa de uma configuração que falta — e a reserva é o que importa.
  */
+/**
+ * O pedido do site, quando as datas estão livres: vira pré-reserva na hora.
+ *
+ * Devolve `null` quando não dá para segurar — datas ocupadas, fora do mínimo
+ * de noites, nenhum tipo cadastrado. Aí quem chamou registra o pedido simples,
+ * com os avisos de sempre, e a recepção responde.
+ *
+ * Mora aqui, e não na server action, porque é este par — solicitação sem aviso
+ * mais reserva — que define o fluxo. Deixado na action, o teste de integração
+ * teria de reproduzi-lo, e teste que reproduz a lógica em vez de chamá-la
+ * segue verde enquanto a tela quebra. Foi uma mutação sobrevivente que mostrou
+ * isso: trocar o `avisar: false` por `true` na action não derrubava teste
+ * nenhum.
+ *
+ * A solicitação nasce SEM aviso de propósito: a mensagem da pré-reserva diz
+ * tudo o que a do pedido diria e ainda traz o Pix. Dois WhatsApps seguidos
+ * sobre o mesmo fato fazem o segundo parecer engano.
+ *
+ * Se a corrida acontecer — alguém fecha a mesma noite entre a conferência e o
+ * `ocuparNoites` —, `ocuparNoites` lança `NoiteIndisponivelError` e desfaz a
+ * transação inteira, solicitação incluída. Quem chamou cai no pedido simples,
+ * numa transação nova: em Postgres não dá para capturar o erro e continuar na
+ * mesma, que já está abortada.
+ */
+export async function pedirComoPreReserva(
+  tx: Tx,
+  anfitriaoId: string,
+  dados: DadosDaSolicitacaoNova & { minutosParaExpirar: number; autor: Autor },
+): Promise<{ codigo: string; reservaId: string } | null> {
+  const [tipo] = await listarTipos(tx);
+  if (!tipo) return null;
+
+  const { ofertas } = await consultarDisponibilidade(
+    tx,
+    {
+      entrada: dados.entrada,
+      saida: dados.saida,
+      adultos: dados.adultos,
+      criancas: dados.criancas,
+      tipoId: tipo.id,
+    },
+    new Date(),
+  );
+  const oferta = ofertas[0];
+  if (!oferta?.disponivel || oferta.unidadesLivres.length === 0) return null;
+
+  const pedido = await criarSolicitacao(tx, anfitriaoId, {
+    ...dados,
+    avisar: false,
+  });
+
+  const reservada = await criarReserva(tx, anfitriaoId, {
+    unidadeId: oferta.unidadesLivres[0]!,
+    tipoId: tipo.id,
+    entrada: dados.entrada,
+    saida: dados.saida,
+    adultos: dados.adultos,
+    criancas: dados.criancas,
+    hospede: {
+      nome: dados.nome,
+      telefone: dados.telefone,
+      email: dados.email ?? null,
+    },
+    canal: dados.origem === "riia" ? "riia" : "site",
+    minutosParaExpirar: dados.minutosParaExpirar,
+    solicitacaoId: pedido.id,
+    observacoes: dados.observacao ?? null,
+    autor: dados.autor,
+  });
+
+  return { codigo: reservada.codigo, reservaId: reservada.id };
+}
+
 async function avisarPreReserva(tx: Tx, anfitriaoId: string, reservaId: string) {
   const [r] = await tx
     .select()
