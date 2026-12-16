@@ -77,7 +77,7 @@ export async function mover(
   */
   entregarEmSeguida(sessao.anfitriaoId);
 
-  revalidatePath("/painel/pedidos");
+  revalidatePath("/painel/reservas");
   revalidatePath("/painel");
   return {
     aviso:

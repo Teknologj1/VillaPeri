@@ -12,6 +12,17 @@ import { describe, expect, it } from "vitest";
  */
 const ENFILEIRAM = [
   "criarSolicitacao",
+  /*
+    Passou a enfileirar quando a pré-reserva ganhou a mensagem de primeiro
+    contato, com o Pix do sinal dentro. É ação, não varredura: nasce de alguém
+    pedindo pelo site, da RIIA ou do balcão, e os três caminhos drenam logo
+    depois.
+
+    Este teste a pegou no mesmo minuto em que `avisarPreReserva` ficou pronta
+    — que é o serviço que ele presta: nenhuma função nova enfileira sem que
+    alguém decida, por escrito, quem a drena.
+  */
+  "criarReserva",
   "mudarStatus",
   "mudarStatusDoPedido",
   "enviarLinkDaFnrh",
@@ -41,6 +52,24 @@ const ENFILEIRAM = [
   "agradecerEstadias",
   // Esta, sim, é chamada por uma ação do painel — e a ação drena logo depois.
   "enviarCobrancaAoHospede",
+  /*
+    As privadas. Não aparecem em ação nenhuma — ninguém as importa de fora —,
+    então a primeira conferência nunca casa com elas; estão aqui só para a
+    segunda, a de completude. Cada uma só é alcançada por uma pública que já
+    está na lista: `avisarPreReserva` por `criarReserva`, as outras duas por
+    `mudarStatus`.
+
+    Entraram quando `pedirComoPreReserva` foi declarada logo acima de
+    `avisarPreReserva` e o teste acusou a função errada. A heurística olhava
+    só `export function`, então a chamada de uma privada era atribuída ao
+    último export anterior a ela — e por sorte da ordem esse export era
+    justamente quem a chamava. Mudou a ordem, apareceu o nome errado. Uma
+    privada nova entre dois exports passaria batida pelo mesmo motivo, e era
+    para fechar exatamente esse buraco que este arquivo existe.
+  */
+  "avisarPreReserva",
+  "avisarConfirmacao",
+  "avisarCancelamento",
 ];
 
 const RAIZ_APP = join(process.cwd(), "src/app");
@@ -67,9 +96,16 @@ describe("quem enfileira, entrega", () => {
     Nada no typecheck, no lint ou nos testes de unidade pegaria isso: é uma
     chamada ausente, não uma chamada errada.
   */
+  /*
+    `acoes*.ts`, não `acoes.ts` exato. A tela de pedidos foi fundida na de
+    reservas e o arquivo de ações virou `acoes-pedido.ts` por um instante —
+    tempo suficiente para a contagem de testes cair de 362 para 360 sem
+    nenhuma falha. Um arquivo que sai da vista desta guarda é exatamente o
+    defeito que ela existe para pegar, e ela o deixou sair calada.
+  */
   const acoes = arquivos(
     RAIZ_APP,
-    (n) => n === "acoes.ts" || n === "route.ts",
+    (n) => /^acoes.*\.ts$/.test(n) || n === "route.ts",
   ).filter((c) => !c.includes("/api/cron/"));
 
   const queEnfileiram = acoes.filter((caminho) => {
@@ -107,10 +143,12 @@ describe("quem enfileira, entrega", () => {
       const fonte = readFileSync(caminho, "utf8");
       if (!/\benfileirar\(/.test(fonte)) continue;
 
-      // A função que contém cada chamada: a última declarada antes dela.
+      // A função que contém cada chamada: a última declarada antes dela,
+      // exportada ou não. Só as exportadas seria pior que não olhar: daria
+      // o nome de uma função que não enfileira, e verde em cima disso.
       let atual = "";
       for (const linha of fonte.split("\n")) {
-        const m = /^export (?:async )?function (\w+)/.exec(linha);
+        const m = /^(?:export )?(?:async )?function (\w+)/.exec(linha);
         if (m) atual = m[1]!;
         if (/\benfileirar\(/.test(linha) && atual && !ENFILEIRAM.includes(atual)) {
           naoCobertas.push(`${caminho.replace(process.cwd() + "/", "")} → ${atual}`);

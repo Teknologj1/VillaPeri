@@ -7,6 +7,7 @@ import {
   enviadorDoCanal,
   variavelFaltante,
 } from "./enviadores";
+import type { Evento } from "./eventos";
 import { notificacao } from "./schema";
 
 export type Canal = "email" | "whatsapp";
@@ -20,7 +21,7 @@ export type NotificacaoParaEnfileirar = {
   nomeDestinatario?: string | null;
   assunto?: string | null;
   corpo: string;
-  evento: string;
+  evento: Evento;
   referenciaTipo: string;
   referenciaId: string;
 };

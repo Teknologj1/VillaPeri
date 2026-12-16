@@ -38,7 +38,6 @@ export const GRUPOS: GrupoDeLinks[] = [
       { href: "/painel/hoje", texto: "Hoje na casa", modulo: "reservas" },
       { href: "/painel/calendario", texto: "Calendário", modulo: "calendario" },
       { href: "/painel/reservas", texto: "Reservas", modulo: "reservas" },
-      { href: "/painel/pedidos", texto: "Pedidos", modulo: "reservas" },
       { href: "/painel/hospedes", texto: "Hóspedes", modulo: "hospedes" },
     ],
   },

@@ -5,6 +5,19 @@
  * mostrar sem perguntar ao banco.
  */
 export {
+  COR_ETAPA,
+  ETAPAS_ABERTAS,
+  ROTULO_ETAPA,
+  TODAS_AS_ETAPAS,
+  type DeQuem,
+  type Etapa,
+  type OQueFalta,
+  etapaDaReserva,
+  etapaDoPedido,
+  oQueFalta,
+} from "./etapas";
+
+export {
   type ResultadoDosLembretes,
   avisarSaldosAVencer,
   // Fase 2 — as outras varreduras diárias.
@@ -76,6 +89,9 @@ export {
   hojeNaCasa,
   listarAcessosAoHospede,
   listarHospedes,
+  type FiltroDoFluxo,
+  type ItemDoFluxo,
+  listarFluxo,
   listarReservas,
   listarSolicitacoes,
   preReservasVencidas,
@@ -97,6 +113,7 @@ export {
   mudarStatusDoPedido,
   criarSolicitacao,
   mudarStatus,
+  pedirComoPreReserva,
   registrarPagamento,
 } from "./service";
 

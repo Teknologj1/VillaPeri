@@ -189,9 +189,37 @@ const PREENCHIDO = {
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Os avisos de ficha desta conta.
+ *
+ * Filtrado pelo anfitrião: `dbOwner` tem BYPASSRLS e enxerga TODAS as contas
+ * do banco local. Sem este `and`, qualquer link gerado para a conta real
+ * durante o desenvolvimento entra na contagem, e o teste passa a falhar
+ * conforme o que mais existe no banco.
+ */
+async function avisosDaFicha() {
+  return dbOwner
+    .select()
+    .from(notificacao)
+    .where(
+      and(
+        eq(notificacao.anfitriaoId, anfitriaoId),
+        eq(notificacao.evento, "fnrh.link_enviado"),
+      ),
+    );
+}
+
 describe("o link da ficha", () => {
   it("gera token, enfileira os dois avisos e marca como enviada", async () => {
     const r = await reservaConfirmada();
+
+    /*
+      Confirmar a reserva JÁ manda a ficha — passou a mandar quando o fluxo
+      virou automático. Então aqui se mede o que ESTA chamada acrescenta, e
+      não o total da fila: contar o total faria o teste afirmar o efeito
+      somado de duas coisas e quebrar sempre que uma das duas mudasse.
+    */
+    const antes = await avisosDaFicha();
 
     const { token, url } = await withTenant(anfitriaoId, (tx) =>
       enviarLinkDaFnrh(tx, anfitriaoId, r.id, AUTOR),
@@ -207,22 +235,13 @@ describe("o link da ficha", () => {
     expect(depois!.fnrhStatus).toBe("link_enviado");
     expect(depois!.fnrhExpiraEm!.getTime()).toBeGreaterThan(Date.now());
 
-    // Filtrado pelo anfitrião: `dbOwner` tem BYPASSRLS e enxerga TODAS as
-    // contas do banco local. Sem este `and`, qualquer link gerado para a
-    // conta real durante o desenvolvimento entra na contagem e o teste passa
-    // a falhar conforme o que mais existe no banco.
-    const avisos = await dbOwner
-      .select()
-      .from(notificacao)
-      .where(
-        and(
-          eq(notificacao.anfitriaoId, anfitriaoId),
-          eq(notificacao.evento, "fnrh.link_enviado"),
-        ),
-      );
-    expect(avisos.map((a) => a.canal).sort()).toEqual(["email", "whatsapp"]);
+    const depoisDaFila = await avisosDaFicha();
+    const novos = depoisDaFila.filter(
+      (a) => !antes.some((b) => b.id === a.id),
+    );
+    expect(novos.map((a) => a.canal).sort()).toEqual(["email", "whatsapp"]);
     // O link tem de estar no corpo, senão a mensagem não serve para nada.
-    for (const a of avisos) expect(a.corpo).toContain(token);
+    for (const a of novos) expect(a.corpo).toContain(token);
   });
 
   it("reaproveita o token ainda válido ao reenviar", async () => {

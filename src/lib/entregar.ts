@@ -19,6 +19,33 @@ import { drenarFila } from "@/modules/notificacoes";
  * é engolido com um registro, e nunca propagado.
  */
 export function entregarEmSeguida(anfitriaoId: string): void {
+  /*
+    Fora de uma requisição, `after` do Next LANÇA — e aqui isso não pode
+    derrubar nada.
+
+    Quem chega sem escopo de requisição é o teste de integração, que chama o
+    handler da rota direto, sem servidor em volta. Antes nenhum teste tocava
+    uma rota que drena; quando a pré-reserva passou a mandar mensagem, vinte
+    testes quebraram de uma vez com "`after` was called outside a request
+    scope" — nenhum deles sobre notificação.
+
+    A alternativa seria cada teste simular `next/server`, espalhando
+    conhecimento de teste por toda parte. Isto é mais honesto: a entrega
+    imediata é ATALHO, e a garantia é a fila. Sem escopo de requisição, o
+    atalho não existe e a mensagem sai na varredura — que é exatamente o
+    contrato que esta função promete no parágrafo acima.
+  */
+  try {
+    agendar(anfitriaoId);
+  } catch (erro) {
+    console.warn(
+      "[notificacoes] sem escopo de requisição: a fila fica para a varredura.",
+      erro instanceof Error ? erro.message : erro,
+    );
+  }
+}
+
+function agendar(anfitriaoId: string): void {
   after(async () => {
     try {
       const r = await drenarFila(anfitriaoId);

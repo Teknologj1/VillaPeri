@@ -95,9 +95,21 @@ export function FormularioDePedido({
         {enviando ? "Enviando…" : "Solicitar reserva"}
       </button>
 
+      {/*
+        Deixou de prometer que o pedido não garante nada: hoje ele vira
+        pré-reserva na hora e segura as noites por seis horas.
+
+        E não fala do caso "datas ocupadas", embora a ação saiba tratá-lo:
+        este formulário só existe DENTRO da cotação disponível (Cotacao.tsx),
+        então quem o vê já tem as datas livres. A primeira versão deste texto
+        dizia "se já estiverem ocupadas, respondemos com as opções mais
+        próximas" — uma promessa sobre uma tela que essa pessoa nunca viu.
+        Quem pede datas ocupadas recebe a recusa explicada e o WhatsApp, sem
+        passar por aqui.
+      */}
       <p className="text-sm text-tinta-suave">
-        O pedido não garante as datas. Vamos conferir a disponibilidade e
-        responder pelo WhatsApp com a confirmação e as instruções de pagamento.
+        As noites ficam guardadas na hora, por seis horas, e o Pix do sinal
+        chega pelo WhatsApp e por e-mail.
       </p>
     </form>
   );

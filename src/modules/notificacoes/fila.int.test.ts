@@ -105,7 +105,7 @@ async function enfileirarUma(texto: string) {
         nomeDestinatario: "Hóspede",
         assunto: "Teste",
         corpo: texto,
-        evento: "teste",
+        evento: "reserva.confirmada",
         referenciaTipo: "reserva",
         referenciaId: crypto.randomUUID(),
       },

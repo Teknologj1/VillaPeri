@@ -502,10 +502,41 @@ describe("mudança de status", () => {
       .select()
       .from(notificacao)
       .where(eq(notificacao.referenciaId, r.id));
-    expect(fila).toHaveLength(4);
-    expect(fila.every((n) => n.evento === "reserva.confirmada")).toBe(true);
-    const doHospede = fila.find((n) => n.paraQuem === "hospede");
+
+    const confirmacao = fila.filter((n) => n.evento === "reserva.confirmada");
+    expect(confirmacao).toHaveLength(4);
+    const doHospede = confirmacao.find((n) => n.paraQuem === "hospede");
     expect(doHospede?.corpo).toContain("está confirmada");
+  });
+
+  /*
+    A ficha de registro sai JUNTO com a confirmação, e não num botão depois.
+
+    A mensagem de confirmação prometia "antes da chegada enviaremos o link da
+    ficha" — e quem cumpria a promessa era alguém lembrando de clicar. A ficha
+    é obrigatória por lei e trava o check-in.
+  */
+  it("confirmar manda também a ficha de registro, sem ninguém pedir", async () => {
+    const r = await novaReserva();
+    await withTenant(anfitriaoId, (tx) =>
+      mudarStatus(tx, anfitriaoId, r.id, "confirmada", { autor: AUTOR }),
+    );
+
+    const fila = await dbOwner
+      .select()
+      .from(notificacao)
+      .where(eq(notificacao.referenciaId, r.id));
+
+    const ficha = fila.filter((n) => n.evento === "fnrh.link_enviado");
+    expect(ficha.length).toBeGreaterThan(0);
+    expect(ficha.every((n) => n.paraQuem === "hospede")).toBe(true);
+
+    const [depois] = await dbOwner
+      .select()
+      .from(reserva)
+      .where(eq(reserva.id, r.id));
+    expect(depois?.fnrhStatus).toBe("link_enviado");
+    expect(depois?.fnrhToken).toBeTruthy();
   });
 
   it("cancelar libera as noites e a data volta a vender", async () => {

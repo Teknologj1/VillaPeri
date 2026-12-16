@@ -12,8 +12,15 @@ import {
   solicitacao,
 } from "./schema";
 import {
+  type Etapa,
+  ETAPAS_ABERTAS,
+  etapaDaReserva,
+  etapaDoPedido,
+} from "./etapas";
+import {
   STATUS_QUE_OCUPARAM,
   type StatusReserva,
+  type StatusSolicitacao,
   TODOS_OS_STATUS,
   seguraNoites,
 } from "./status";
@@ -537,6 +544,191 @@ export async function listarSolicitacoes(
     )
     .orderBy(desc(solicitacao.criadoEm))
     .limit(limite);
+}
+
+// ---------------------------------------------------------------------------
+// O fluxo: pedidos e reservas na mesma lista
+// ---------------------------------------------------------------------------
+
+/**
+ * Uma linha da tela de reservas, venha ela de um pedido ou de uma reserva.
+ *
+ * As duas tabelas têm formas diferentes e a tela precisa de uma forma só. A
+ * união é feita em memória, e não em SQL, de propósito: são no máximo algumas
+ * centenas de linhas, e um `union` entre duas tabelas com colunas diferentes
+ * exigiria encaixar `null` em cada coluna que falta nos dois lados — SQL que
+ * ninguém relê sem medo.
+ */
+export type ItemDoFluxo = {
+  /** De onde veio, porque o cartão mostra coisas diferentes em cada caso. */
+  tipo: "pedido" | "reserva";
+  id: string;
+  codigo: string;
+  etapa: Etapa;
+  /**
+   * O status cru da reserva, que a etapa resume e portanto perde.
+   *
+   * Existe para `vencida()`, que pergunta pelo status e não pela etapa: ela
+   * separa `pre_reserva` de `aguardando_aprovacao`, e a etapa funde as duas em
+   * "espera alguém". Derivar de volta a partir da etapa seria inventar.
+   */
+  statusReserva: StatusReserva | null;
+  nome: string;
+  telefone: string | null;
+  email: string | null;
+  entrada: Noite;
+  saida: Noite;
+  adultos: number;
+  criancas: number;
+  /** Do pedido vem o valor cotado, que pode não existir; da reserva, o total. */
+  totalCentavos: number | null;
+  pagoCentavos: number;
+  /** Só reserva tem ficha. */
+  fnrhStatus: string | null;
+  /** `origem` no pedido, `canal` na reserva: a mesma pergunta, dois nomes. */
+  origem: string;
+  observacao: string | null;
+  /** Só pedido: o status cru, para os botões de responder e descartar. */
+  statusPedido: StatusSolicitacao | null;
+  expiraEm: Date | null;
+  criadoEm: Date;
+};
+
+export type FiltroDoFluxo = {
+  /** Vazio ou ausente = as etapas abertas. */
+  etapas?: Etapa[];
+  de?: Noite;
+  ate?: Noite;
+  busca?: string;
+};
+
+/**
+ * Tudo que está em andamento, numa lista só.
+ *
+ * Um pedido CONVERTIDO não entra: ele virou reserva, e a reserva já está na
+ * lista representando o mesmo atendimento. Mostrar os dois seria a tela
+ * contando duas vezes a mesma pessoa — que é metade do motivo de as duas
+ * telas terem sido fundidas. Pedido descartado entra, porque esse não tem
+ * reserva nenhuma para representá-lo.
+ */
+export async function listarFluxo(
+  tx: Tx,
+  filtro: FiltroDoFluxo = {},
+): Promise<ItemDoFluxo[]> {
+  const etapas = filtro.etapas?.length ? filtro.etapas : ETAPAS_ABERTAS;
+  const quer = (e: Etapa) => etapas.includes(e);
+
+  /*
+    O filtro de etapa vira filtro de status antes de ir ao banco. Trazer tudo
+    e peneirar aqui funcionaria com cem linhas e deixaria de funcionar sem
+    aviso na primeira temporada cheia.
+  */
+  const statusDeReserva = TODOS_OS_STATUS.filter((s) => quer(etapaDaReserva(s)));
+
+  const reservas = statusDeReserva.length
+    ? await listarReservas(tx, {
+        status: statusDeReserva,
+        de: filtro.de,
+        ate: filtro.ate,
+        busca: filtro.busca,
+      })
+    : [];
+
+  const statusDePedido = (
+    ["nova", "respondida", "descartada"] as StatusSolicitacao[]
+  ).filter((s) => quer(etapaDoPedido(s)));
+
+  const condicoes = [];
+  if (statusDePedido.length) {
+    condicoes.push(inArray(solicitacao.status, statusDePedido));
+  }
+  if (filtro.de) condicoes.push(gt(solicitacao.saida, filtro.de));
+  if (filtro.ate) condicoes.push(lt(solicitacao.entrada, filtro.ate));
+  if (filtro.busca?.trim()) {
+    const termo = `%${filtro.busca.trim()}%`;
+    condicoes.push(
+      or(ilike(solicitacao.nome, termo), ilike(solicitacao.codigo, termo)),
+    );
+  }
+
+  const pedidos = statusDePedido.length
+    ? await tx
+        .select()
+        .from(solicitacao)
+        .where(and(...condicoes))
+        .orderBy(desc(solicitacao.criadoEm))
+        .limit(200)
+    : [];
+
+  const itens: ItemDoFluxo[] = [
+    ...reservas.map(
+      (r): ItemDoFluxo => ({
+        tipo: "reserva",
+        id: r.id,
+        codigo: r.codigo,
+        etapa: etapaDaReserva(r.status),
+        statusReserva: r.status,
+        nome: r.hospedeNome,
+        telefone: r.hospedeTelefone,
+        email: null,
+        entrada: r.entrada,
+        saida: r.saida,
+        adultos: r.adultos,
+        criancas: r.criancas,
+        totalCentavos: r.totalCentavos,
+        pagoCentavos: r.pagoCentavos,
+        fnrhStatus: r.fnrhStatus,
+        origem: r.canal,
+        observacao: null,
+        statusPedido: null,
+        expiraEm: r.expiraEm,
+        criadoEm: r.criadoEm,
+      }),
+    ),
+    ...pedidos.map(
+      (p): ItemDoFluxo => ({
+        tipo: "pedido",
+        id: p.id,
+        codigo: p.codigo,
+        etapa: etapaDoPedido(p.status as StatusSolicitacao),
+        statusReserva: null,
+        nome: p.nome,
+        telefone: p.telefone,
+        email: p.email,
+        entrada: p.entrada,
+        saida: p.saida,
+        adultos: p.adultos,
+        criancas: p.criancas,
+        totalCentavos: p.totalCotadoCentavos,
+        pagoCentavos: 0,
+        fnrhStatus: null,
+        origem: p.origem,
+        observacao: p.observacao,
+        statusPedido: p.status as StatusSolicitacao,
+        expiraEm: null,
+        criadoEm: p.criadoEm,
+      }),
+    ),
+  ];
+
+  /*
+    A ordem: primeiro o que ainda espera alguém, da chegada mais próxima para
+    a mais distante; depois o que já está encerrado, do mais recente para o
+    mais antigo.
+
+    Duas direções porque são duas perguntas. Na lista aberta, a pergunta é "do
+    que eu cuido agora", e quem chega sexta vem antes de quem chega em março.
+    Na parte encerrada a pergunta é "o que aconteceu", e aí o que interessa é
+    o fim da fila, não o começo.
+  */
+  const encerrada = (i: ItemDoFluxo) => (i.etapa === "encerrada" ? 1 : 0);
+  return itens.sort((a, b) => {
+    const porEstado = encerrada(a) - encerrada(b);
+    if (porEstado !== 0) return porEstado;
+    return encerrada(a) === 1
+      ? b.entrada.localeCompare(a.entrada)
+      : a.entrada.localeCompare(b.entrada);
+  });
 }
 
 export async function buscarSolicitacao(

@@ -1,3 +1,10 @@
+export {
+  EVENTOS,
+  EVENTOS_COM_PIX,
+  TODOS_OS_EVENTOS,
+  type Evento,
+} from "./eventos";
+
 /**
  * Superfície pública do módulo Notificações.
  *
@@ -29,9 +36,12 @@ export {
 
 export {
   type DadosDaFnrh,
+  type DadosDaPreReservaCriada,
   type DadosDaReserva,
   type DadosDaSolicitacao,
   linkDaFnrh,
+  preReservaParaAnfitriao,
+  preReservaParaHospede,
   reservaConfirmadaParaAnfitriao,
   reservaConfirmadaParaHospede,
   solicitacaoParaAnfitriao,

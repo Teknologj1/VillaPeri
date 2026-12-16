@@ -70,6 +70,24 @@ peçam a um modelo para "melhorar": ele contém código de reserva, valores e
 horários que precisam sair exatos. Se quiserem acrescentar uma saudação da
 RIIA antes ou depois, tudo bem — o miolo fica como está.
 
+**E há um limite novo, que não existia antes: o bloco do Pix.** Quatro
+mensagens (`pre_reserva.criada`, `cobranca.enviada`, `pre_reserva.a_vencer` e
+`saldo.a_vencer`) levam dentro um código Pix copia e cola — uma linha longa, sem espaços, que o
+hóspede copia inteira e cola no banco. Sobre essa linha:
+
+- **não quebrem em duas mensagens.** O código partido ao meio não é um código.
+- **não reformatem.** Nada de quebrar linha no meio, inserir espaço para
+  "caber melhor", pôr entre aspas, entre crases, em negrito ou dentro de um
+  bloco de código. Qualquer caractere a mais ou a menos invalida.
+- **não ponham emoji, seta ou pontuação colados nele.** Se quiserem anunciar
+  o Pix, escrevam *antes* da linha, nunca na mesma linha.
+
+A razão de ser tão específico: código Pix com um caractere errado **não falha
+com aviso**. O banco do hóspede diz "chave inválida" ou "QR inválido", e ele
+conclui que a casa mandou um Pix quebrado. Ninguém nos liga para reclamar —
+simplesmente não paga, e a pré-reserva cai sozinha no fim do prazo. É a falha
+mais cara da lista justamente porque é silenciosa.
+
 ---
 
 ## 2. O `id`, e por que ele importa
@@ -219,9 +237,11 @@ inválido, hóspede bloqueou —, respondam `4xx` com um texto curto no corpo. E
 
 | `evento` | Quando | Para quem |
 | --- | --- | --- |
-| `solicitacao.criada` | Alguém pede reserva pelo site | Hóspede e anfitrião |
+| `solicitacao.criada` | Alguém pede reserva pelo site e as datas NÃO estão livres | Hóspede e anfitrião |
+| `pre_reserva.criada` | Nasce uma pré-reserva — **traz o Pix do sinal** | Hóspede e anfitrião |
 | `solicitacao.descartada` | A recepção recusa um pedido do site | Hóspede |
-| `reserva.confirmada` | A recepção confirma a reserva | Hóspede e anfitrião |
+| `cobranca.enviada` | A recepção manda o Pix de novo, à mão — **traz o Pix** | Hóspede |
+| `reserva.confirmada` | O sinal entrou, ou a recepção confirmou à mão | Hóspede e anfitrião |
 | `fnrh.link_enviado` | Link da ficha de registro de hóspedes | Hóspede |
 | `saldo.a_vencer` | Saldo a pagar com o check-in se aproximando | Hóspede |
 | `pre_reserva.a_vencer` | A pré-reserva está a poucas horas de cair | Hóspede |
@@ -230,18 +250,33 @@ inválido, hóspede bloqueou —, respondam `4xx` com um texto curto no corpo. E
 | `checkout.concluido` | Um dia depois da saída: agradecimento e avaliação | Hóspede |
 | `reserva.cancelada` | A reserva foi cancelada, com o que se devolve | Hóspede e anfitrião |
 
-Os cinco últimos são da fase 2 e entraram todos de uma vez. **Nenhum deles
-muda o contrato acima** — o corpo é o mesmo, só aparece um `evento` diferente.
+**Nenhum deles muda o contrato acima** — o corpo é o mesmo, só aparece um
+`evento` diferente.
 
-Dois merecem atenção de vocês:
+Quatro merecem atenção de vocês:
 
+- **`pre_reserva.criada` é o novo primeiro contato, e o mais importante da
+  lista.** Desde dezembro, pedido feito pelo site com as datas livres vira
+  pré-reserva na hora: as noites ficam guardadas por seis horas e esta
+  mensagem sai sozinha, com código, datas, valor, prazo e o Pix do sinal. É a
+  única mensagem que o hóspede recebe nesse caminho — `solicitacao.criada`
+  **não** sai junto, de propósito, para ele não receber dois WhatsApps
+  seguidos sobre o mesmo pedido.
+- **`solicitacao.criada` mudou de significado.** Hoje ela sai só quando as
+  datas pedidas NÃO estavam livres. É o aviso de "recebemos, vamos responder",
+  não mais o aviso de todo pedido.
 - **`pre_reserva.a_vencer`** é o de maior valor comercial. Chega poucas horas
   antes de a pré-reserva cair, já com o Pix do sinal no corpo. Se chegar numa
   conversa que vocês ainda têm aberta, entregá-lo ali vale mais do que por
   e-mail: a pessoa responde no mesmo lugar onde combinou tudo.
 - **`checkin.hoje`** vai para o ANFITRIÃO, não para o hóspede. Se vocês
-  roteiam por `para_quem`, este é o único da lista nova que não é mensagem de
+  roteiam por `para_quem`, este é o único da lista que não é mensagem de
   hóspede.
+
+**Os quatro que levam Pix** — `pre_reserva.criada`, `cobranca.enviada`,
+`pre_reserva.a_vencer` e `saldo.a_vencer` — são os que a ressalva do fim da
+seção 1 protege. Se houver um lugar no código de vocês onde o texto passa por
+tratamento, é nesses quatro que isso dói.
 
 Tratem `evento` desconhecido entregando a mensagem normalmente. É o
 comportamento certo: o texto já vem pronto.
