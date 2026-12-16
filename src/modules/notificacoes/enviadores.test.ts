@@ -98,10 +98,30 @@ describe("o corpo que vai para a RIIA", () => {
     assunto: null,
     corpo: "Sua reserva está confirmada.",
     evento: "reserva.confirmada",
+    paraQuem: "hospede" as const,
     tentativa: 2,
     referenciaTipo: "reserva",
     referenciaId: "aaaa1111-2222-3333-4444-555555555555",
   };
+
+  /*
+    Sem este campo, a mesma mensagem de `reserva.confirmada` chega ao hóspede
+    e ao anfitrião pelo mesmo webhook, e quem recebe não tem como distinguir.
+    O proprietário responde ao aviso que chegou no número dele e a IA do outro
+    lado o atende como hóspede — oferecendo a ele a reserva dele mesmo.
+
+    O telefone não resolve: a casa pode usar o mesmo número de contato que
+    aparece noutros lugares, e comparar números é adivinhação.
+  */
+  it("diz se a mensagem é do hóspede ou do anfitrião", async () => {
+    const paraHospede = JSON.parse((await capturar(MENSAGEM)).corpo);
+    expect(paraHospede.para_quem).toBe("hospede");
+
+    const paraCasa = JSON.parse(
+      (await capturar({ ...MENSAGEM, paraQuem: "anfitriao" as const })).corpo,
+    );
+    expect(paraCasa.para_quem).toBe("anfitriao");
+  });
 
   it("leva o id da mensagem, para a RIIA descartar repetição", async () => {
     // Sem ele, uma entrega que deu tempo esgotado DEPOIS de a RIIA ter

@@ -35,7 +35,7 @@ import {
   reserva,
   solicitacao,
 } from "./schema";
-import { criarReserva, mudarStatus } from "./service";
+import { criarReserva, criarSolicitacao, mudarStatus } from "./service";
 
 config({ path: [".env.local", ".env"], quiet: true });
 
@@ -524,6 +524,69 @@ describe("buscarReservaPorCodigo", () => {
   it("devolve null para código que não existe, em vez de levantar erro", async () => {
     const ficha = await withTenant(anfitriaoId, (tx) =>
       buscarReservaPorCodigo(tx, "R-ZZZZ"),
+    );
+    expect(ficha).toBeNull();
+  });
+
+  /*
+    Dois prefixos circulam: o pedido nasce "VP-" e a reserva nasce "R-".
+
+    Quem pede pelo site recebe o "VP-" antes de a pré-reserva existir, e é esse
+    o número que fica no e-mail e na mão do hóspede. Procurar só por
+    `reserva.codigo` fazia o sistema responder "não encontrei" a quem tinha
+    reserva — foi a DisparaAI que notou, porque a RIIA só reconhecia "VP-".
+  */
+  it("acha pelo código do pedido que virou reserva", async () => {
+    const pedido = await withTenant(anfitriaoId, (tx) =>
+      criarSolicitacao(tx, anfitriaoId, {
+        nome: "Noel",
+        telefone: telefoneDe("Noel"),
+        entrada: "2027-08-10",
+        saida: "2027-08-12",
+        adultos: 2,
+        criancas: 0,
+        avisar: false,
+      }),
+    );
+    expect(pedido.codigo).toMatch(/^VP-/);
+
+    const r = await withTenant(anfitriaoId, (tx) =>
+      criarReserva(tx, anfitriaoId, {
+        unidadeId: unidades[0]!,
+        tipoId,
+        entrada: "2027-08-10",
+        saida: "2027-08-12",
+        adultos: 2,
+        criancas: 0,
+        hospede: { nome: "Noel", telefone: telefoneDe("Noel") },
+        solicitacaoId: pedido.id,
+        autor: AUTOR,
+      }),
+    );
+    expect(r.codigo).toMatch(/^R-/);
+
+    const ficha = await withTenant(anfitriaoId, (tx) =>
+      buscarReservaPorCodigo(tx, pedido.codigo.toLowerCase()),
+    );
+    expect(ficha?.reserva.id).toBe(r.id);
+    expect(ficha?.reserva.codigo).toBe(r.codigo);
+  });
+
+  it("devolve null para pedido que ainda não virou reserva", async () => {
+    const pedido = await withTenant(anfitriaoId, (tx) =>
+      criarSolicitacao(tx, anfitriaoId, {
+        nome: "Olga",
+        telefone: telefoneDe("Olga"),
+        entrada: "2027-08-20",
+        saida: "2027-08-22",
+        adultos: 2,
+        criancas: 0,
+        avisar: false,
+      }),
+    );
+
+    const ficha = await withTenant(anfitriaoId, (tx) =>
+      buscarReservaPorCodigo(tx, pedido.codigo),
     );
     expect(ficha).toBeNull();
   });

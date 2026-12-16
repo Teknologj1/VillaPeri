@@ -290,13 +290,24 @@ export type DadosDaReservaNova = {
   observacoes?: string | null;
   statusInicial?: Extract<StatusReserva, "pre_reserva" | "aguardando_aprovacao">;
   /**
-   * Se avisa os dois lados. Padrão `true`.
+   * Quem recebe o aviso de que a pré-reserva nasceu. Padrão `"todos"`.
    *
-   * Existe para o caso em que a mensagem já saiu por outro caminho e mandar de
-   * novo seria repetir. Não é para desligar o aviso em silêncio: quem passar
-   * `false` fica responsável por dizer ao hóspede o que foi feito.
+   * - `"todos"`: hóspede (e-mail e WhatsApp) e anfitrião.
+   * - `"sem-whatsapp-ao-hospede"`: tudo, menos o WhatsApp do hóspede.
+   * - `"nenhum"`: silêncio, e quem chamou fica responsável por avisar.
+   *
+   * O do meio existe por um caso concreto: quando a RIIA cria a pré-reserva,
+   * ela está NO MEIO de uma conversa de WhatsApp com o hóspede — e nosso
+   * WhatsApp automático sai pelo webhook dela, caindo na mesma conversa. O
+   * hóspede via a RIIA perguntar "sinal ou total?" e, no segundo seguinte, o
+   * Pix do sinal mandado pela casa, respondendo a pergunta que ela acabara de
+   * fazer.
+   *
+   * O e-mail continua saindo, de propósito: é outro canal, não interrompe
+   * conversa nenhuma, e é o registro escrito com o código, o prazo e o Pix —
+   * que é justamente o que o hóspede procura três dias depois.
    */
-  avisar?: boolean;
+  avisar?: "todos" | "sem-whatsapp-ao-hospede" | "nenhum";
   autor: Autor;
 };
 
@@ -410,8 +421,8 @@ export async function criarReserva(
     autor: dados.autor,
   });
 
-  if (dados.avisar !== false) {
-    await avisarPreReserva(tx, anfitriaoId, reservaId);
+  if (dados.avisar !== "nenhum") {
+    await avisarPreReserva(tx, anfitriaoId, reservaId, dados.avisar ?? "todos");
   }
 
   return criada;
@@ -507,7 +518,12 @@ export async function pedirComoPreReserva(
   return { codigo: reservada.codigo, reservaId: reservada.id };
 }
 
-async function avisarPreReserva(tx: Tx, anfitriaoId: string, reservaId: string) {
+async function avisarPreReserva(
+  tx: Tx,
+  anfitriaoId: string,
+  reservaId: string,
+  avisar: "todos" | "sem-whatsapp-ao-hospede",
+) {
   const [r] = await tx
     .select()
     .from(reserva)
@@ -570,7 +586,7 @@ async function avisarPreReserva(tx: Tx, anfitriaoId: string, reservaId: string) 
     ...(titular?.email
       ? [{ ...base, canal: "email" as const, paraQuem: "hospede" as const, destinatario: titular.email, nomeDestinatario: titular.nome, ...paraHospede }]
       : []),
-    ...(titular?.telefone
+    ...(titular?.telefone && avisar === "todos"
       ? [{ ...base, canal: "whatsapp" as const, paraQuem: "hospede" as const, destinatario: apenasDigitos(titular.telefone), nomeDestinatario: titular.nome, assunto: null, corpo: paraHospede.corpo }]
       : []),
     ...(propriedade.emailContato

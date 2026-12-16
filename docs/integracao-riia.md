@@ -79,6 +79,7 @@ abaixo é um resumo, aquele arquivo é o contrato.
 | `transferir_para_humano` | `POST /api/v1/transferir` | 1 |
 | `criar_pre_reserva` | `POST /api/v1/pre-reservas` | 2 |
 | `consultar_reserva` | `GET /api/v1/reservas/{codigo}` | 2 |
+| `obter_cobranca` | `GET /api/v1/reservas/{codigo}/cobranca` | 2 |
 | `enviar_link_fnrh` | `POST /api/v1/reservas/{codigo}/fnrh` | 2 |
 | `solicitar_cancelamento` | `POST /api/v1/reservas/{codigo}/cancelamento` | 2 |
 
@@ -90,6 +91,30 @@ formato — o sistema normaliza. Com ele:
 - a conversa é criada e reaproveitada, e a recepção vê o histórico;
 - a transferência para uma pessoa tem a quem se referir;
 - `consultar_reserva` consegue conferir que quem pergunta é o titular.
+
+### Os dois prefixos de código, e os dois servem
+
+Vocês perguntaram qual é o formato certo: `VP-3K2M` ou `R-4K7P`. **São os dois**,
+e circulam por motivos diferentes.
+
+- **`VP-…` é o código do pedido.** Nasce quando alguém preenche o formulário do
+  site. É o número que vai no e-mail de "recebemos seu pedido" e o que o
+  hóspede tem em mãos antes de existir reserva nenhuma.
+- **`R-…` é o código da reserva.** Nasce quando o pedido vira pré-reserva, pelo
+  balcão, pelo site ou por `criar_pre_reserva`. É o que aparece na confirmação,
+  no contrato e na ficha de registro.
+
+Um mesmo hóspede pode ter os dois: o pedido dele virou reserva e cada etapa
+deixou um número. E ele vai digitar o que tiver à mão, que costuma ser o
+primeiro que recebeu.
+
+Por isso **`consultar_reserva` aceita os dois**. Mandando um `VP-` de um pedido
+que já virou reserva, a resposta é a reserva — com o código `R-` dela no corpo,
+que é o que vocês devem passar a usar na conversa daí em diante. `VP-` de um
+pedido que ainda não virou reserva responde 404 `reserva_nao_encontrada`,
+porque reserva ainda não há.
+
+Maiúsculas e minúsculas não importam; o sistema normaliza.
 
 ### Exemplos
 

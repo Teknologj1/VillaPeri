@@ -125,6 +125,7 @@ export async function drenarFila(
         id: m.id,
         destinatario: m.destinatario,
         nomeDestinatario: m.nomeDestinatario,
+        paraQuem: m.paraQuem,
         assunto: m.assunto,
         corpo: m.corpo,
         evento: m.evento,
