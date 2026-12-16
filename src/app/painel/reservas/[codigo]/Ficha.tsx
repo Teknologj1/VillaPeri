@@ -480,6 +480,10 @@ export async function Ficha({ codigo }: { codigo: string }) {
             sugestaoCentavos={
               ficha.pagoCentavos === 0 ? r.sinalCentavos : Math.max(falta, 0)
             }
+            // Só a pré-reserva vira confirmada por causa do sinal. Em
+            // `aguardando_aprovacao` quem decide é Gerente ou Proprietário, e
+            // um Pix não vota; nos outros status não há o que confirmar.
+            confirmaAoReceber={status === "pre_reserva"}
           />
         ) : (
           <p className="mt-4 text-sm text-tinta-suave">

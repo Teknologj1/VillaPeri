@@ -116,6 +116,11 @@ const esquemaPagamento = z.object({
   valor: z.string().trim().min(1, "Informe o valor."),
   data: z.string(),
   observacao: z.string().trim().max(300).optional(),
+  /**
+   * "Não confirmar ainda". Caixa não marcada não é enviada: chega indefinida,
+   * não "off" — a mesma convenção das outras telas.
+   */
+  naoConfirmar: z.string().optional(),
 });
 
 export async function lancarPagamento(
@@ -162,6 +167,15 @@ export async function lancarPagamento(
       valorCentavos,
       data,
       observacao: d.observacao || null,
+      /*
+        Por padrão o sinal confirma a reserva, e esta caixa é a saída.
+
+        Ela existe porque o caso que mantinha dinheiro e confirmação separados
+        continua existindo: o Pix cai antes de a recepção checar a data. O que
+        mudou foi o padrão — de "nunca confirma" para "confirma, a não ser que
+        você diga que não".
+      */
+      confirmarAoReceber: !d.naoConfirmar,
       autor: { tipo: "usuario", id: sessao.usuarioId },
     });
     return true;

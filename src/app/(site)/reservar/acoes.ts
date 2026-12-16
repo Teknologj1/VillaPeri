@@ -120,8 +120,9 @@ export async function solicitarReserva(
   }
 
   /*
-    O caminho lento: datas ocupadas, fora do mínimo ou longe demais. Vira o
-    pedido de sempre, com os quatro avisos, e alguém responde.
+    O caminho lento: a corrida aconteceu, ou a disponibilidade mudou entre a
+    cotação e agora. Vira o pedido de sempre, com os quatro avisos, e alguém
+    responde.
 
     O limite por telefone é reconferido aqui porque a transação de cima pode
     ter sido desfeita pela corrida — e um freio que só vale num dos dois

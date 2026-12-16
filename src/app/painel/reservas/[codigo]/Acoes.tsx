@@ -135,11 +135,14 @@ export function FormularioDePagamento({
   hoje,
   sugestaoCentavos,
   tipoSugerido,
+  confirmaAoReceber,
 }: {
   codigo: string;
   hoje: string;
   sugestaoCentavos: number;
   tipoSugerido: "sinal" | "saldo";
+  /** Se lançar o sinal aqui confirmaria a reserva — só em pré-reserva. */
+  confirmaAoReceber: boolean;
 }) {
   const [estado, agir, pendente] = useActionState<EstadoDaAcao, FormData>(
     lancarPagamento,
@@ -233,6 +236,34 @@ export function FormularioDePagamento({
           className={CAMPO}
         />
       </div>
+
+      {/*
+        O sinal confirma a reserva sozinho, e esta caixa é a saída.
+
+        Aparece só quando há o que confirmar: numa reserva já confirmada ela
+        não decide nada, e caixa que não decide nada é caixa que alguém marca
+        por engano.
+      */}
+      {confirmaAoReceber && (
+        <div className="sm:col-span-2">
+          <label className="flex items-start gap-3 text-sm leading-relaxed">
+            <input
+              type="checkbox"
+              name="naoConfirmar"
+              value="1"
+              className="mt-0.5 size-4 shrink-0 accent-vinho"
+            />
+            <span>
+              <span className="font-medium">Não confirmar ainda.</span>{" "}
+              <span className="text-tinta-suave">
+                Marque se o dinheiro entrou mas a data ainda precisa ser
+                conferida. Sem isto, lançar o sinal confirma a reserva e manda
+                a confirmação e a ficha de registro ao hóspede.
+              </span>
+            </span>
+          </label>
+        </div>
+      )}
 
       <div className="sm:col-span-2">
         <button
