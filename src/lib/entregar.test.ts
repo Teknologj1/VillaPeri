@@ -12,6 +12,17 @@ import { describe, expect, it } from "vitest";
  */
 const ENFILEIRAM = [
   "criarSolicitacao",
+  /*
+    Passou a enfileirar quando a pré-reserva ganhou a mensagem de primeiro
+    contato, com o Pix do sinal dentro. É ação, não varredura: nasce de alguém
+    pedindo pelo site, da RIIA ou do balcão, e os três caminhos drenam logo
+    depois.
+
+    Este teste a pegou no mesmo minuto em que `avisarPreReserva` ficou pronta
+    — que é o serviço que ele presta: nenhuma função nova enfileira sem que
+    alguém decida, por escrito, quem a drena.
+  */
+  "criarReserva",
   "mudarStatus",
   "mudarStatusDoPedido",
   "enviarLinkDaFnrh",

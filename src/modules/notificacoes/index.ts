@@ -29,9 +29,12 @@ export {
 
 export {
   type DadosDaFnrh,
+  type DadosDaPreReservaCriada,
   type DadosDaReserva,
   type DadosDaSolicitacao,
   linkDaFnrh,
+  preReservaParaAnfitriao,
+  preReservaParaHospede,
   reservaConfirmadaParaAnfitriao,
   reservaConfirmadaParaHospede,
   solicitacaoParaAnfitriao,

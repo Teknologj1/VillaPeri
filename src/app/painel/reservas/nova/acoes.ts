@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { withTenant } from "@/db/tenant";
 import { comoNoite } from "@/lib/data";
+import { entregarEmSeguida } from "@/lib/entregar";
 import { exigirSessao } from "@/lib/sessao";
 import { descontoDentroDoLimite, podeNoModulo } from "@/modules/autenticacao";
 import { NoiteIndisponivelError, criarReserva } from "@/modules/reservas";
@@ -113,6 +114,16 @@ export async function criarNovaReserva(
         autor: { tipo: "usuario", id: sessao.usuarioId },
       }),
     );
+
+    /*
+      Antes do `redirect`, que em Next é uma exceção: depois dele nada roda.
+
+      A pré-reserva manda a mensagem de primeiro contato, com o Pix do sinal.
+      Sem este drenar, ela ficaria na fila até a varredura diária — e quem
+      acabou de lançar a reserva no balcão espera que o hóspede receba o Pix
+      agora, não amanhã.
+    */
+    entregarEmSeguida(sessao.anfitriaoId);
 
     redirect(`/painel/reservas/${criada.codigo}`);
   } catch (erro) {

@@ -8,8 +8,11 @@ import { apenasDigitos, telefoneCanonico } from "@/lib/telefone";
 import { buscarPropriedade, listarTipos } from "@/modules/anfitriao";
 import { type Autor, auditar } from "@/modules/auditoria";
 import { NoiteIndisponivelError, liberarNoitesPorOrigem, ocuparNoites } from "@/modules/calendario";
+import { CASA } from "@/modules/conteudo";
 import {
   enfileirar,
+  preReservaParaAnfitriao,
+  preReservaParaHospede,
   reservaCanceladaParaAnfitriao,
   reservaCanceladaParaHospede,
   reservaConfirmadaParaAnfitriao,
@@ -22,6 +25,8 @@ import { desvincularDaReserva as desvincularDespesasDaReserva } from "@/modules/
 import { desvincularConversasDaReserva } from "@/modules/riia";
 import { buscarPoliticaPadrao, orcarEstadia } from "@/modules/tarifas";
 
+import { cobrar } from "./cobranca";
+import { enviarLinkDaFnrh } from "./fnrh";
 import {
   acompanhante,
   hospede,
@@ -75,6 +80,15 @@ export type DadosDaSolicitacaoNova = {
   totalCotadoCentavos?: number | null;
   origem?: "site" | "riia" | "whatsapp" | "instagram" | "indicacao" | "balcao";
   observacao?: string | null;
+  /**
+   * Se avisa os dois lados. Padrão `true`.
+   *
+   * O site passa `false` quando as datas estavam livres e o pedido vai virar
+   * pré-reserva na sequência: a mensagem da pré-reserva já diz tudo o que esta
+   * diria, e mais o Pix. Duas mensagens seguidas para o mesmo fato fazem a
+   * segunda parecer engano.
+   */
+  avisar?: boolean;
 };
 
 /**
@@ -136,7 +150,7 @@ export async function criarSolicitacao(
   const paraHospede = solicitacaoParaHospede(comum);
   const paraAnfitriao = solicitacaoParaAnfitriao(comum);
 
-  await enfileirar(tx, [
+  const avisos = dados.avisar === false ? [] : [
     ...(criada.email
       ? [
           {
@@ -199,7 +213,8 @@ export async function criarSolicitacao(
           },
         ]
       : []),
-  ]);
+  ];
+  await enfileirar(tx, avisos);
 
   await auditar(tx, {
     anfitriaoId,
@@ -266,6 +281,14 @@ export type DadosDaReservaNova = {
   solicitacaoId?: string | null;
   observacoes?: string | null;
   statusInicial?: Extract<StatusReserva, "pre_reserva" | "aguardando_aprovacao">;
+  /**
+   * Se avisa os dois lados. Padrão `true`.
+   *
+   * Existe para o caso em que a mensagem já saiu por outro caminho e mandar de
+   * novo seria repetir. Não é para desligar o aviso em silêncio: quem passar
+   * `false` fica responsável por dizer ao hóspede o que foi feito.
+   */
+  avisar?: boolean;
   autor: Autor;
 };
 
@@ -379,7 +402,103 @@ export async function criarReserva(
     autor: dados.autor,
   });
 
+  if (dados.avisar !== false) {
+    await avisarPreReserva(tx, anfitriaoId, reservaId);
+  }
+
   return criada;
+}
+
+/**
+ * Avisa os dois lados de que a pré-reserva nasceu, com o Pix do sinal junto.
+ *
+ * Irmã de `avisarConfirmacao`: mesma forma, mesmos quatro destinos. A
+ * diferença é que esta carrega o pagamento dentro, e é por isso que ela
+ * existe — antes o hóspede recebia os dados numa mensagem e tinha de esperar
+ * alguém clicar no botão do Pix para poder agir. Duas mensagens para uma
+ * decisão só.
+ *
+ * **Só para `pre_reserva`.** Reserva que nasce já confirmada ou esperando
+ * aprovação não tem prazo correndo nem sinal a cobrar, e mandar a ela um
+ * "guardei suas noites até tal hora" seria mentir sobre o próprio estado.
+ *
+ * **Sem chave Pix a mensagem sai mesmo assim**, sem o bloco do pagamento e
+ * com o recado para a casa. Deixar isto lançar desfaria a reserva inteira por
+ * causa de uma configuração que falta — e a reserva é o que importa.
+ */
+async function avisarPreReserva(tx: Tx, anfitriaoId: string, reservaId: string) {
+  const [r] = await tx
+    .select()
+    .from(reserva)
+    .where(eq(reserva.id, reservaId))
+    .limit(1);
+  if (!r || r.status !== "pre_reserva" || !r.expiraEm) return;
+
+  const [titular] = await tx
+    .select()
+    .from(hospede)
+    .where(eq(hospede.id, r.hospedeId))
+    .limit(1);
+  const propriedade = await buscarPropriedade(tx);
+
+  // Pago zero de propósito: a reserva acabou de nascer, e cobrar é sobre o
+  // sinal cheio. Ler pagamentos aqui seria consultar uma tabela que não pode
+  // ter linha nenhuma ainda.
+  const cobranca = cobrar(
+    {
+      codigo: r.codigo,
+      entrada: r.entrada,
+      totalCentavos: r.totalCentavos,
+      sinalCentavos: r.sinalCentavos,
+      pagoCentavos: 0,
+      recebedor: {
+        chavePix: propriedade.chavePix,
+        nome: propriedade.nome,
+        cidade: CASA.cidade,
+      },
+    },
+    "sinal",
+  );
+
+  const dados = {
+    codigo: r.codigo,
+    nomeHospede: titular?.nome ?? "hóspede",
+    entrada: r.entrada,
+    saida: r.saida,
+    noites: noitesDaEstadia(r.entrada, r.saida).length,
+    totalCentavos: r.totalCentavos,
+    sinalCentavos: r.sinalCentavos,
+    checkin: propriedade.checkinPadrao.slice(0, 5),
+    checkout: propriedade.checkoutPadrao.slice(0, 5),
+    expiraEm: r.expiraEm,
+    codigoPix: cobranca.codigoPix,
+    nomeDaCasa: propriedade.nome,
+    fusoHorario: propriedade.fuso,
+  };
+
+  const paraHospede = preReservaParaHospede(dados);
+  const paraAnfitriao = preReservaParaAnfitriao(dados);
+  const base = {
+    anfitriaoId,
+    evento: "pre_reserva.criada",
+    referenciaTipo: "reserva",
+    referenciaId: reservaId,
+  };
+
+  await enfileirar(tx, [
+    ...(titular?.email
+      ? [{ ...base, canal: "email" as const, paraQuem: "hospede" as const, destinatario: titular.email, nomeDestinatario: titular.nome, ...paraHospede }]
+      : []),
+    ...(titular?.telefone
+      ? [{ ...base, canal: "whatsapp" as const, paraQuem: "hospede" as const, destinatario: apenasDigitos(titular.telefone), nomeDestinatario: titular.nome, assunto: null, corpo: paraHospede.corpo }]
+      : []),
+    ...(propriedade.emailContato
+      ? [{ ...base, canal: "email" as const, paraQuem: "anfitriao" as const, destinatario: propriedade.emailContato, nomeDestinatario: propriedade.nome, ...paraAnfitriao }]
+      : []),
+    ...(propriedade.whatsappContato
+      ? [{ ...base, canal: "whatsapp" as const, paraQuem: "anfitriao" as const, destinatario: apenasDigitos(propriedade.whatsappContato), nomeDestinatario: propriedade.nome, assunto: null, corpo: paraAnfitriao.corpo }]
+      : []),
+  ]);
 }
 
 async function acharOuCriarHospede(
@@ -449,6 +568,15 @@ export type DadosDoPagamento = {
   data: Noite;
   comprovante?: string | null;
   observacao?: string | null;
+  /**
+   * Se o sinal confirma a reserva. Padrão `true`.
+   *
+   * A recepção marca "não confirmar ainda" quando o dinheiro cai antes de ela
+   * checar a data — era exatamente esse caso que mantinha dinheiro e
+   * confirmação separados, e ele continua existindo. O que mudou é o padrão:
+   * de "nunca confirma" para "confirma, a não ser que você diga que não".
+   */
+  confirmarAoReceber?: boolean;
   autor: Autor;
 };
 
@@ -459,10 +587,30 @@ export type DadosDoPagamento = {
  * o provedor confirma por webhook e cai nesta mesma tabela, pela mesma função:
  * é o ponto de extensão que evita reescrever a tela de financeiro depois.
  *
- * Não muda o status da reserva. Receber o sinal e confirmar são duas decisões
- * distintas: o dinheiro pode cair antes de a recepção checar a data, e a
- * confirmação pode ser dada por telefone antes de o Pix aparecer no extrato.
- * Juntar as duas coisas aqui tiraria da recepção o controle de uma delas.
+ * ## O sinal confirma a reserva
+ *
+ * Isto mudou, e vale registrar o que havia antes: receber e confirmar eram
+ * duas decisões separadas, porque o dinheiro pode cair antes de a recepção
+ * checar a data e a confirmação pode ser dada por telefone antes de o Pix
+ * aparecer no extrato. O argumento era bom e continua existindo — virou a
+ * caixa "não confirmar ainda" (`confirmarAoReceber: false`).
+ *
+ * O que o separava das duas coisas cobrava caro no caso comum: a recepção
+ * lançava o pagamento, ia embora, e o hóspede ficava sem confirmação nenhuma
+ * porque ninguém apertou o segundo botão. O passo seguinte do fluxo nasce
+ * deste: confirmar dispara a confirmação por escrito E a ficha de registro.
+ *
+ * Duas guardas, cada uma com razão própria:
+ *
+ *  - **Só a partir de `pre_reserva`.** `aguardando_aprovacao` quer dizer
+ *    desconto acima do limite do balcão, esperando Gerente ou Proprietário.
+ *    Confirmar ali por causa de um Pix passaria por cima de quem decide.
+ *  - **Só `tipo: "sinal"`.** Saldo, extra e reembolso não confirmam nada.
+ *
+ * A confirmação vai na MESMA transação: ou o pagamento e a confirmação
+ * entram juntos, ou nenhum dos dois. Um pagamento gravado com a reserva ainda
+ * pendente é o estado que a recepção não tem como distinguir de "o Pix não
+ * caiu".
  */
 export async function registrarPagamento(
   tx: Tx,
@@ -509,6 +657,21 @@ export async function registrarPagamento(
     },
     autor: dados.autor,
   });
+
+  if (dados.tipo === "sinal" && dados.confirmarAoReceber !== false) {
+    const [r] = await tx
+      .select({ status: reserva.status })
+      .from(reserva)
+      .where(eq(reserva.id, dados.reservaId))
+      .limit(1);
+
+    if (r?.status === "pre_reserva") {
+      await mudarStatus(tx, anfitriaoId, dados.reservaId, "confirmada", {
+        autor: dados.autor,
+        motivo: "sinal recebido",
+      });
+    }
+  }
 
   return criado;
 }
@@ -579,6 +742,21 @@ export async function mudarStatus(
 
   if (novo === "confirmada") {
     await avisarConfirmacao(tx, anfitriaoId, reservaId);
+
+    /*
+      A ficha sai junto, e não num botão depois.
+
+      A mensagem de confirmação prometia "antes da chegada enviaremos o link da
+      ficha de registro" — e quem cumpria a promessa era alguém lembrando de
+      clicar. A ficha é obrigatória por lei e trava o check-in; depender de
+      memória para mandá-la é deixar o hóspede chegar na portaria sem ela.
+
+      Seguro de chamar aqui: `enviarLinkDaFnrh` reaproveita o token quando
+      ainda vale, e quando o hóspede não tem e-mail nem telefone ela
+      simplesmente não enfileira nada, sem lançar. Se lançasse, derrubaria a
+      confirmação inteira por falta de um contato.
+    */
+    await enviarLinkDaFnrh(tx, anfitriaoId, reservaId, contexto.autor);
   }
 
   // Só `cancelada`, nunca `no_show`: quem não apareceu não cancelou nada, e

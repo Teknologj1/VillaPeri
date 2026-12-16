@@ -1,5 +1,5 @@
 import { formatarReais } from "@/lib/dinheiro";
-import type { Noite } from "@/lib/data";
+import { type Noite, formatarInstante } from "@/lib/data";
 
 /**
  * Os textos das mensagens, num lugar só.
@@ -128,6 +128,106 @@ em pré-reserva para segurar as datas.`,
   };
 }
 
+// ---------------------------------------------------------------------------
+// Pré-reserva criada — o primeiro contato
+// ---------------------------------------------------------------------------
+
+export type DadosDaPreReservaCriada = {
+  codigo: string;
+  nomeHospede: string;
+  entrada: Noite;
+  saida: Noite;
+  noites: number;
+  totalCentavos: number;
+  sinalCentavos: number;
+  checkin: string;
+  checkout: string;
+  /** Até quando as noites ficam guardadas. */
+  expiraEm: Date;
+  /** Nulo quando a casa não cadastrou chave Pix. */
+  codigoPix: string | null;
+  nomeDaCasa: string;
+  fusoHorario: string;
+};
+
+/**
+ * Para o hóspede: as noites estão guardadas, e aqui está como confirmar.
+ *
+ * É a primeira mensagem do fluxo e carrega DUAS coisas que antes saíam
+ * separadas — os dados da reserva e o Pix do sinal. Separadas, o hóspede
+ * recebia "sua pré-reserva está criada" e ficava esperando um segundo
+ * WhatsApp para poder agir; juntas, ele resolve na hora em que lê.
+ *
+ * Diz o prazo com data E hora, ao contrário do lembrete de vencimento, que diz
+ * "faltam 4 horas". Aqui o prazo acabou de começar e a pessoa está decidindo
+ * quando pagar: ela precisa do ponto no calendário. Lá ela precisa de urgência.
+ *
+ * Sem chave Pix cadastrada o bloco do pagamento vira um convite a responder.
+ * Mandar a mensagem sem explicar como pagar seria pior do que mandar nada.
+ */
+export function preReservaParaHospede(d: DadosDaPreReservaCriada) {
+  const pix = d.codigoPix
+    ? `Para confirmar, o Pix do sinal:\n\n${d.codigoPix}`
+    : "Responda esta mensagem que te passamos os dados para o pagamento.";
+
+  return {
+    assunto: `Suas datas estão guardadas · ${d.nomeDaCasa} · ${d.codigo}`,
+    corpo: `Olá, ${d.nomeHospede}!
+
+Guardei estas noites para você na ${d.nomeDaCasa}.
+
+Código: ${d.codigo}
+Entrada: ${porExtenso(d.entrada)}, a partir das ${d.checkin}
+Saída: ${porExtenso(d.saida)}, até as ${d.checkout}
+${d.noites} ${d.noites === 1 ? "noite" : "noites"}
+Total: ${formatarReais(d.totalCentavos)}
+Sinal para confirmar: ${formatarReais(d.sinalCentavos)}
+
+As noites ficam guardadas até ${formatarInstante(d.expiraEm, d.fusoHorario)}.
+
+${pix}
+
+Assim que o pagamento entrar, confirmo a reserva e mando a ficha de registro
+de hóspedes, que é obrigatória e se preenche pelo celular.
+
+Qualquer dúvida, é só responder esta mensagem.
+
+${d.nomeDaCasa}`,
+  };
+}
+
+/**
+ * Para a casa: entrou uma pré-reserva, e as noites já saíram do calendário.
+ *
+ * O que a recepção precisa saber daqui é uma coisa só: que existe um prazo
+ * correndo e que, se ninguém pagar, as noites voltam sozinhas. Sem isso
+ * alguém vai olhar o calendário, ver a data ocupada e recusar outro hóspede
+ * por causa de uma reserva que nunca foi confirmada.
+ */
+export function preReservaParaAnfitriao(d: DadosDaPreReservaCriada) {
+  return {
+    assunto: `Pré-reserva · ${d.codigo} · ${porExtenso(d.entrada)}`,
+    corpo: `Entrou uma pré-reserva.
+
+Código: ${d.codigo}
+Hóspede: ${d.nomeHospede}
+Datas: ${porExtenso(d.entrada)} a ${porExtenso(d.saida)} (${d.noites} ${
+      d.noites === 1 ? "noite" : "noites"
+    })
+Total: ${formatarReais(d.totalCentavos)}
+Sinal: ${formatarReais(d.sinalCentavos)}
+
+As noites já estão presas no calendário até ${formatarInstante(d.expiraEm, d.fusoHorario)}.
+${
+  d.codigoPix
+    ? "O Pix do sinal já foi enviado ao hóspede."
+    : "ATENÇÃO: a casa não tem chave Pix cadastrada, então a mensagem foi sem o\ncódigo de pagamento. Cadastre em Tarifas → condições da casa."
+}
+Quando o pagamento entrar, lance na ficha da reserva: a confirmação sai
+sozinha, com a ficha de registro.`,
+  };
+}
+
 export type DadosDaReserva = {
   codigo: string;
   nomeHospede: string;
@@ -156,8 +256,9 @@ Total: ${formatarReais(d.totalCentavos)}
 Sinal pago: ${formatarReais(d.sinalCentavos)}
 Saldo no check-in: ${formatarReais(saldo)}
 
-Antes da chegada enviaremos o endereço, as instruções e o link da ficha de
-registro de hóspedes, que é obrigatória e pode ser preenchida pelo celular.
+Em seguida chega o link da ficha de registro de hóspedes, que é obrigatória e
+pode ser preenchida pelo celular. O endereço e as instruções de chegada
+enviamos na véspera.
 
 Até logo!
 ${d.nomeDaCasa}`,

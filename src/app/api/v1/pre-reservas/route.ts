@@ -1,4 +1,5 @@
 import { noitesDaEstadia } from "@/lib/data";
+import { entregarEmSeguida } from "@/lib/entregar";
 import { mesmoTelefone, telefoneCanonico } from "@/lib/telefone";
 import { listarTipos } from "@/modules/anfitriao";
 import { consultarDisponibilidade } from "@/modules/calendario";
@@ -116,6 +117,18 @@ export const POST = rota({
           reservaId: criada.id,
         });
       }
+
+      /*
+        A pré-reserva manda ao hóspede a mensagem de primeiro contato, com o
+        Pix do sinal. A RIIA também recebe a `mensagemSugerida` abaixo e fala
+        na conversa — mas o e-mail e o WhatsApp automático saem por aqui, e
+        sem este drenar ficariam na fila até a varredura de amanhã.
+
+        É a mesma lição da rota da ficha de registro: quando o resultado volta
+        na resposta, a mensagem que não saiu passa despercebida, porque por um
+        caminho chegou.
+      */
+      entregarEmSeguida(ctx.anfitriaoId);
 
       return new RespostaDaFerramenta(
         {
