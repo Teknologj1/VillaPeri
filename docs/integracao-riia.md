@@ -335,7 +335,9 @@ Meta, que precisa de decisão antes de ligar em produção.
   `Retry-After`.
 - **Duas pré-reservas abertas** por telefone. A terceira recebe `429
   pre_reservas_demais` com os códigos das abertas.
-- A pré-reserva da RIIA segura as noites por **12 horas**. Passado o prazo, o
-  sistema a trata como vencida na leitura.
+- A pré-reserva segura as noites por **72 horas** — o mesmo prazo em todos os
+  canais, editável pelo proprietário no painel. Passado o prazo, o sistema a
+  trata como vencida na leitura. A resposta de `criar_pre_reserva` já traz
+  `expiraEm`: usem esse campo, não um número fixo no prompt.
 - Toda chamada fica registrada com parâmetros e resultado, ligada à conversa.
   É o que a recepção lê ao assumir um atendimento.

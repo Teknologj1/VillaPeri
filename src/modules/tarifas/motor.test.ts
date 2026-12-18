@@ -640,6 +640,29 @@ describe("reaplicar o desconto manual", () => {
     expect(reaplicarDescontoManual(comDesconto, 0, sinalPb)).toEqual(semDesconto);
   });
 
+  it.each(CASOS)(
+    "repetir o MESMO desconto não muda nada: $nome",
+    ({ pedido: p, catalogo: c }) => {
+      /*
+        A condição que a prévia da ficha depende.
+
+        Enquanto o proprietário não mexe no percentual, as duas colunas da
+        tela — "agora" e "com o desconto" — têm de mostrar números iguais.
+        Elas só mostram, porque a função recalcula a partir dos valores de
+        ANTES do desconto; se um dia ela passar a descontar sobre o total já
+        descontado, a tela começaria a prometer um desconto a cada tecla sem
+        ninguém ter digitado nada.
+      */
+      const pb = p.descontoManualPontosBase!;
+      const sinalPb = p.sinalPontosBase!;
+      const comDesconto = orcar(p, c);
+
+      expect(reaplicarDescontoManual(comDesconto, pb, sinalPb)).toEqual(
+        comDesconto,
+      );
+    },
+  );
+
   it("sem percentual de sinal, o saldo é o total inteiro", () => {
     // A casa que não cobra sinal: `sinalPontosBase` zero não pode virar
     // divisão por nada nem sinal igual ao total.

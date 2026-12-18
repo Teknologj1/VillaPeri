@@ -1,9 +1,11 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 
 import { SeletorDePeriodo } from "@/app/_componentes/SeletorDePeriodo";
+import { formatarReais, pontosBaseDePercentual } from "@/lib/dinheiro";
 import { ACAO_PARA, type StatusReserva } from "@/modules/reservas/cliente";
+import { type Orcamento, reaplicarDescontoManual } from "@/modules/tarifas/cliente";
 
 import {
   type EstadoDaAcao,
@@ -622,18 +624,122 @@ export function ApagarReserva({
  * aprovação, e nada pago. Quem monta decide isso e, quando não dá, escreve a
  * razão em vez de mostrar um campo que recusa.
  */
+/**
+ * Uma linha da comparação. Rótulo à esquerda, hoje no meio, depois à direita.
+ *
+ * `tabular-nums` não é enfeite: sem ele os algarismos têm larguras diferentes
+ * e as duas colunas de dinheiro param de alinhar na vírgula, que é justamente
+ * onde o olho compara.
+ */
+function LinhaDaPrevia({
+  rotulo,
+  agora,
+  depois,
+  forte,
+}: {
+  rotulo: string;
+  agora: number;
+  depois: number;
+  forte?: boolean;
+}) {
+  const mudou = agora !== depois;
+  return (
+    <tr className="border-t border-borda">
+      <th scope="row" className="py-2 pr-3 text-left font-normal">
+        {rotulo}
+      </th>
+      <td className="py-2 pr-3 text-right tabular-nums text-tinta-suave">
+        {formatarReais(agora)}
+      </td>
+      <td
+        className={`py-2 text-right tabular-nums ${
+          mudou ? "font-medium text-vinho" : "text-tinta-suave"
+        } ${forte ? "text-base" : ""}`}
+      >
+        {formatarReais(depois)}
+      </td>
+    </tr>
+  );
+}
+
 export function AjustarValores({
   codigo,
   descontoPontosBase,
+  orcamento,
+  totalCentavos,
+  sinalCentavos,
+  sinalPontosBase,
 }: {
   codigo: string;
   /** O desconto que já está na reserva. 1000 = 10%. */
   descontoPontosBase: number;
+  /** A cópia congelada do preço, de onde a prévia recalcula. */
+  orcamento: Orcamento;
+  /** O total gravado na reserva — o que a coluna "agora" mostra. */
+  totalCentavos: number;
+  /** O sinal gravado na reserva. */
+  sinalCentavos: number;
+  /** O sinal da casa, em pontos-base: o total mudou, o sinal muda junto. */
+  sinalPontosBase: number;
 }) {
   const [estado, agir, pendente] = useActionState<EstadoDaAcao, FormData>(
     ajustarValores,
     null,
   );
+
+  /*
+    O campo é controlado porque a prévia depende dele a cada tecla.
+
+    Guardo TEXTO, não número: enquanto a pessoa apaga para digitar outro
+    valor o campo fica vazio, e um `number` no estado viraria 0 — a prévia
+    saltaria para "100% do total" no meio da digitação e assustaria quem está
+    só trocando 8 por 12.
+  */
+  const [texto, setTexto] = useState(String(descontoPontosBase / 100));
+  /*
+    `type="number"` já entrega ponto decimal ou string vazia — o navegador não
+    deixa a vírgula chegar aqui. É o mesmo campo dos outros percentuais do
+    painel (sinal, desconto do lançamento, política), e quem digita 8,5 por
+    hábito vê o campo não aceitar a vírgula: funciona com 8.5 ou com as
+    setinhas de meio em meio. Trocar só este para texto deixaria o painel
+    inconsistente; mudar todos é outra conversa.
+  */
+  const digitado = Number(texto);
+  const valido =
+    texto.trim() !== "" &&
+    Number.isFinite(digitado) &&
+    digitado >= 0 &&
+    digitado <= 100;
+
+  /*
+    A MESMA função que o servidor chama, rodando aqui no navegador.
+
+    O motor é puro, então a conta da tela e a conta do banco são uma só. Se um
+    dia alguém mudar a ordem dos passos do cálculo, as duas mudam juntas — e o
+    teste de equivalência em `motor.test.ts` é quem segura isso.
+  */
+  const pontosBase = valido
+    ? pontosBaseDePercentual(digitado)
+    : descontoPontosBase;
+  const depois = reaplicarDescontoManual(orcamento, pontosBase, sinalPontosBase);
+  const mudou = pontosBase !== descontoPontosBase;
+
+  /*
+    A coluna "agora" vem do que está GRAVADO, não de um recálculo.
+
+    Recalcular os dois lados pareceria mais simétrico e seria pior: se o
+    percentual do sinal da casa mudou depois que esta reserva nasceu, o
+    recálculo mostraria um sinal "atual" que ninguém nunca cobrou, diferente
+    do que a própria ficha exibe duas linhas acima. A coluna da esquerda é
+    para conferir, então tem de ser o número do banco.
+  */
+  const antes = {
+    descontoManualCentavos: orcamento.descontoManualCentavos,
+    totalCentavos,
+    sinalCentavos,
+    saldoCentavos: totalCentavos - sinalCentavos,
+  };
+  const diferenca = depois.totalCentavos - antes.totalCentavos;
 
   return (
     <form action={agir} className="mt-4">
@@ -669,18 +775,107 @@ export function AjustarValores({
             max={100}
             step={0.5}
             inputMode="decimal"
-            defaultValue={descontoPontosBase / 100}
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            aria-describedby="previa-do-desconto"
             className={CAMPO}
           />
         </div>
 
         <button
           type="submit"
-          disabled={pendente}
+          disabled={pendente || !valido || !mudou}
           className={`${BOTAO} bg-vinho text-creme hover:bg-vinho-escuro`}
         >
           {pendente ? "Ajustando…" : "Ajustar o valor"}
         </button>
+      </div>
+
+      {/*
+        A prévia, antes de gravar.
+
+        O número aparece enquanto se digita e NADA acontece no banco até o
+        clique. É a diferença entre experimentar um desconto e torcer para que
+        ele tenha dado certo: dar 8%, ver R$ 2.264,12 na tela e só então
+        decidir se manda ao hóspede.
+      */}
+      <div
+        id="previa-do-desconto"
+        aria-live="polite"
+        className="mt-4 overflow-x-auto rounded-xl border border-borda bg-creme-fundo px-4 py-1"
+      >
+        <table className="w-full min-w-[19rem] text-sm">
+          <caption className="sr-only">
+            Comparação entre os valores atuais da reserva e os valores com o
+            desconto digitado
+          </caption>
+          <thead>
+            <tr className="text-xs uppercase tracking-wide text-tinta-suave">
+              <td />
+              <th scope="col" className="py-2 pr-3 text-right font-medium">
+                Agora
+              </th>
+              <th scope="col" className="py-2 text-right font-medium">
+                {mudou && valido
+                  ? `Com ${String(digitado).replace(".", ",")}%`
+                  : "Com o desconto"}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <LinhaDaPrevia
+              rotulo="Desconto concedido"
+              agora={antes.descontoManualCentavos}
+              depois={depois.descontoManualCentavos}
+            />
+            <LinhaDaPrevia
+              rotulo="Total da reserva"
+              agora={antes.totalCentavos}
+              depois={depois.totalCentavos}
+              forte
+            />
+            <LinhaDaPrevia
+              rotulo={`Sinal (${sinalPontosBase / 100}%)`}
+              agora={antes.sinalCentavos}
+              depois={depois.sinalCentavos}
+            />
+            <LinhaDaPrevia
+              rotulo="Saldo para a chegada"
+              agora={antes.saldoCentavos}
+              depois={depois.saldoCentavos}
+            />
+          </tbody>
+          {/*
+            A diferença, escrita por extenso, porque é a pergunta real.
+
+            A tabela já tem os dois totais, mas subtrair de cabeça R$ 1.384,65
+            de R$ 1.498,68 no balcão, com o hóspede esperando, é pedir erro. E
+            o sinal da conta importa: baixar o desconto de 15% para 8% faz o
+            hóspede pagar MAIS, e a tabela sozinha não diz isso em voz alta.
+          */}
+          {mudou && valido && (
+            <tfoot>
+              <tr className="border-t-2 border-borda">
+                <th
+                  scope="row"
+                  colSpan={2}
+                  className="py-2 pr-3 text-left font-normal"
+                >
+                  {diferenca < 0
+                    ? "O hóspede paga a menos"
+                    : "O hóspede paga a mais"}
+                </th>
+                <td
+                  className={`py-2 text-right font-medium tabular-nums ${
+                    diferenca < 0 ? "text-mata" : "text-vinho"
+                  }`}
+                >
+                  {formatarReais(Math.abs(diferenca))}
+                </td>
+              </tr>
+            </tfoot>
+          )}
+        </table>
       </div>
 
       {/*
@@ -692,11 +887,14 @@ export function AjustarValores({
         pode recusar é pior do que não pedir nada.
       */}
       <p className="mt-3 max-w-prose text-sm text-tinta-suave">
-        O desconto incide sobre as diárias, antes dos extras e das taxas. Se
-        couber no seu limite, o hóspede recebe na hora o valor corrigido com o
-        Pix novo — o antigo continua na mão dele com o valor velho. Acima do
-        limite, a reserva fica aguardando aprovação e o hóspede não é avisado
-        até lá.
+        {!valido
+          ? "Digite um percentual de 0 a 100."
+          : !mudou
+            ? "É o desconto que a reserva já tem. Mude o percentual para ajustar."
+            : "Nada foi gravado ainda. Ao clicar em ajustar, o valor novo vai para o banco e, se couber no seu limite, o hóspede recebe na hora o Pix corrigido — o antigo continua na mão dele com o valor velho. Acima do limite, a reserva fica aguardando aprovação e o hóspede não é avisado até lá."}
+      </p>
+      <p className="mt-2 max-w-prose text-sm text-tinta-suave">
+        O desconto incide sobre as diárias, antes dos extras e das taxas.
       </p>
     </form>
   );

@@ -2,6 +2,8 @@
 
 import { useActionState } from "react";
 
+import { prazoPorExtenso } from "@/lib/data";
+
 import { type EstadoDaNova, criarNovaReserva } from "./acoes";
 
 const CAMPO = "mt-2 w-full rounded-lg border border-borda bg-creme px-4 py-2.5";
@@ -20,6 +22,8 @@ export type Contexto = {
   limiteDeDesconto: number;
   /** O desconto já cotado acima, em percentual. Editado lá, não aqui. */
   desconto: number;
+  /** O prazo do sinal cadastrado na casa, em horas. */
+  horasGuardadas: number;
   solicitacaoId?: string;
   prefill?: {
     nome?: string;
@@ -195,8 +199,9 @@ export function Confirmar({ ctx }: { ctx: Contexto }) {
           {pendente ? "Criando…" : "Criar pré-reserva"}
         </button>
         <p className="mt-3 max-w-prose text-sm leading-relaxed text-tinta-suave">
-          Nasce como pré-reserva: segura as noites por 24 horas e espera o
-          sinal. Confirmar é a próxima decisão, na ficha da reserva.
+          Nasce como pré-reserva: segura as noites por{" "}
+          {prazoPorExtenso(ctx.horasGuardadas)} e espera o sinal. Confirmar é a
+          próxima decisão, na ficha da reserva.
         </p>
       </div>
     </form>

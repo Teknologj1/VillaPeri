@@ -2,6 +2,8 @@
 
 import { useActionState } from "react";
 
+import { prazoPorExtenso } from "@/lib/data";
+
 import { type EstadoDoPedido, solicitarReserva } from "./acoes";
 
 const CAMPO = "mt-2 w-full rounded-lg border border-borda bg-creme px-4 py-3";
@@ -12,12 +14,15 @@ export function FormularioDePedido({
   adultos,
   criancas,
   totalCentavos,
+  horasGuardadas,
 }: {
   entrada: string;
   saida: string;
   adultos: number;
   criancas: number;
   totalCentavos: number;
+  /** O prazo da casa, em horas. Vem da propriedade, não cravado no texto. */
+  horasGuardadas: number;
 }) {
   const [estado, acao, enviando] = useActionState<EstadoDoPedido, FormData>(
     solicitarReserva,
@@ -97,7 +102,11 @@ export function FormularioDePedido({
 
       {/*
         Deixou de prometer que o pedido não garante nada: hoje ele vira
-        pré-reserva na hora e segura as noites por seis horas.
+        pré-reserva na hora e segura as noites pelo prazo da casa.
+
+        O prazo vem por propriedade, e não escrito aqui: ele é editável em
+        Tarifas, e um número cravado no texto passaria a mentir no dia em que
+        a casa o mudasse — sem erro nenhum, só uma frase errada no ar.
 
         E não fala do caso "datas ocupadas", embora a ação saiba tratá-lo:
         este formulário só existe DENTRO da cotação disponível (Cotacao.tsx),
@@ -108,8 +117,8 @@ export function FormularioDePedido({
         passar por aqui.
       */}
       <p className="text-sm text-tinta-suave">
-        As noites ficam guardadas na hora, por seis horas, e o Pix do sinal
-        chega pelo WhatsApp e por e-mail.
+        As noites ficam guardadas na hora, por {prazoPorExtenso(horasGuardadas)},
+        e o Pix do sinal chega pelo WhatsApp e por e-mail.
       </p>
     </form>
   );

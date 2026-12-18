@@ -87,8 +87,10 @@ export async function GET(request: NextRequest) {
       /*
         O buraco do cron diário, medido em vez de escondido.
 
-        A pré-reserva da RIIA dura doze horas; uma criada logo depois desta
-        varredura vence antes da próxima, e o aviso que a salvaria não sai.
+        Uma pré-reserva mais curta que um dia, criada logo depois desta
+        varredura, vence antes da próxima, e o aviso que a salvaria não sai.
+        Com o prazo da casa em 72 horas não acontece — mas o prazo é editável
+        em Tarifas e pode voltar a ser curto.
         Cada código aqui é uma reserva que caiu em silêncio — é este número
         que diz se vale pagar por um agendador de hora em hora.
       */

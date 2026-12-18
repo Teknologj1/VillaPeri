@@ -228,11 +228,35 @@ describe("pré-reserva a vencer", () => {
     expect(aviso!.corpo).toContain("4 horas");
   });
 
-  it("não avisa quem ainda tem muito prazo", async () => {
+  it("avisa quem vence só no fim do dia, porque a varredura é uma por dia", async () => {
+    /*
+      20 horas de prazo: a janela antiga, de 6h, deixava este caso passar em
+      branco — a varredura das 06h17 olhava e seguia, e a pré-reserva vencia
+      às 02h da madrugada seguinte sem ninguém ter avisado nada, porque a
+      próxima passada só viria depois do vencimento.
+
+      A janela é de 24h para cobrir exatamente isto. Se alguém a encolher, é
+      aqui que o teste grita.
+    */
     const r = await umaReserva({
       entrada: somarDias(HOJE, 30),
       status: "pre_reserva",
       expiraEm: emHoras(20),
+    });
+
+    const saida = await varrer();
+    expect(saida.avisados).toEqual([r.codigo]);
+    expect(await avisosDe(r.id, "pre_reserva.a_vencer")).toHaveLength(2);
+  });
+
+  it("não avisa quem ainda tem muito prazo", async () => {
+    const r = await umaReserva({
+      entrada: somarDias(HOJE, 30),
+      status: "pre_reserva",
+      // 40h: fora da janela de 24h, que é a de agora. Já foi 20h aqui, com
+      // a janela de 6h, e o número precisa seguir a janela — senão o teste
+      // passa a afirmar o contrário do que o nome dele diz.
+      expiraEm: emHoras(40),
     });
     const saida = await varrer();
     expect(saida.avisados).toEqual([]);

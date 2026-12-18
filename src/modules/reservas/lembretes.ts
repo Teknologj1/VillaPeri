@@ -353,21 +353,31 @@ function paraOHospede(
 /**
  * Quantas horas antes de a pré-reserva cair o aviso sai.
  *
- * Seis, e não vinte e quatro, porque a pré-reserva curta é a da RIIA e dura
- * doze horas: avisar vinte e quatro horas antes significaria avisar antes de
- * ela existir. Seis cabem dentro das doze e ainda dão tempo de pagar.
+ * Vinte e quatro, e o número vem da VARREDURA, não de uma intuição sobre
+ * urgência: ela roda uma vez por dia, de manhã. Uma janela menor deixaria sem
+ * aviso nenhum toda pré-reserva que vence à tarde ou à noite — a varredura de
+ * hoje a acharia cedo demais para a janela, e a de amanhã, tarde demais.
+ *
+ * Com vinte e quatro, a janela cobre o intervalo inteiro entre duas
+ * varreduras: nenhuma pré-reserva vence sem ter sido avisada. E, como o prazo
+ * da casa é de dias, esse aviso único cai na última manhã, que é o lugar certo
+ * para ele.
+ *
+ * Era seis, dimensionado para a pré-reserva de doze horas da RIIA, que deixou
+ * de existir quando o prazo passou a ser um só e vir da propriedade.
  */
-const HORAS_ANTES_DE_VENCER = 6;
+const HORAS_ANTES_DE_VENCER = 24;
 
 export type ResultadoDasPreReservas = ResultadoDaVarredura & {
   /**
    * Pré-reservas que caíram sem nunca receber o aviso.
    *
    * Está aqui porque o limite é real e invisível: no plano Hobby da Vercel o
-   * cron roda UMA VEZ POR DIA, e uma pré-reserva de doze horas criada logo
-   * depois da varredura vence antes da seguinte. Em vez de o aviso
-   * simplesmente não sair, ele sai contado — é este número que justifica
-   * pagar por um agendador de hora em hora, ou não.
+   * cron roda UMA VEZ POR DIA, e uma pré-reserva mais curta que isso, criada
+   * logo depois da varredura, vence antes da seguinte. Com o prazo da casa em
+   * 72 horas isso deixou de acontecer, mas o prazo é editável e pode voltar a
+   * ser curto. Em vez de o aviso simplesmente não sair, ele sai contado — é
+   * este número que justifica pagar por um agendador de hora em hora, ou não.
    */
   venceramSemAviso: string[];
 };
@@ -380,8 +390,8 @@ export type ResultadoDasPreReservas = ResultadoDaVarredura & {
  * pagamento que ela esqueceu no meio do dia.
  *
  * Trabalha em HORAS, e não em dias como as outras: o prazo da pré-reserva é
- * de doze horas pela RIIA e vinte e quatro pelo balcão, e um aviso com
- * granularidade de dia chegaria depois do vencimento.
+ * contado em horas (`horasParaPagarSinal`) e pode ser curto se a casa quiser,
+ * e um aviso com granularidade de dia chegaria depois do vencimento.
  */
 export async function avisarPreReservasAVencer(
   tx: Tx,

@@ -364,6 +364,10 @@ export async function Ficha({ codigo }: { codigo: string }) {
             <AjustarValores
               codigo={r.codigo}
               descontoPontosBase={r.descontoPontosBase}
+              orcamento={orcamento}
+              totalCentavos={r.totalCentavos}
+              sinalCentavos={r.sinalCentavos}
+              sinalPontosBase={propriedade.sinalPontosBase}
             />
           ) : (
             <p className="mt-4 max-w-prose text-sm text-tinta-suave">

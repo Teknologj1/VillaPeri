@@ -6,6 +6,7 @@ import {
   arredondarCentavos,
   centavosDeTexto,
   formatarReais,
+  pontosBaseDePercentual,
 } from "./dinheiro";
 
 describe("arredondarCentavos", () => {
@@ -123,5 +124,33 @@ describe("centavosDeTexto", () => {
     for (const centavos of [0, 1, 7, 54_300, 137_500, 150_000, 123_456]) {
       expect(centavosDeTexto(formatarReais(centavos))).toBe(centavos);
     }
+  });
+});
+
+describe("percentual em pontos-base", () => {
+  it("multiplica por cem e arredonda", () => {
+    expect(pontosBaseDePercentual(0)).toBe(0);
+    expect(pontosBaseDePercentual(8)).toBe(800);
+    expect(pontosBaseDePercentual(8.5)).toBe(850);
+    expect(pontosBaseDePercentual(100)).toBe(10_000);
+  });
+
+  it("não deixa o ponto flutuante vazar para o banco", () => {
+    /*
+      8,1 × 100 dá 810,0000000000001 em ponto flutuante, e 2,9 × 100 dá
+      289,99999999999994. Sem o arredondamento, o desconto gravado teria casas
+      decimais que a coluna é inteira e truncaria — e a prévia na tela, feita
+      no navegador, mostraria um centavo a mais ou a menos que o banco.
+    */
+    expect(pontosBaseDePercentual(8.1)).toBe(810);
+    expect(pontosBaseDePercentual(2.9)).toBe(290);
+    expect(Number.isInteger(pontosBaseDePercentual(7.3))).toBe(true);
+  });
+
+  it("arredonda a meia casa que a tela não oferece", () => {
+    // O campo tem step 0,5, mas nada impede alguém de digitar 8,333 — e o que
+    // for gravado tem de ser um inteiro previsível, não um erro.
+    expect(pontosBaseDePercentual(8.333)).toBe(833);
+    expect(pontosBaseDePercentual(8.336)).toBe(834);
   });
 });

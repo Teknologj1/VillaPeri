@@ -11,6 +11,7 @@ import {
   formatarNoite,
   formatarNoiteCurta,
   formatarPeriodo,
+  prazoPorExtenso,
   hojeNaPropriedade,
   horasAteCheckin,
   inicioDoMes,
@@ -244,5 +245,29 @@ describe("o mês", () => {
     // começaria em 31 de outubro.
     expect(inicioDoMes("2026-01-01")).toBe("2026-01-01");
     expect(fimDoMes("2026-01-01")).toBe("2026-01-31");
+  });
+});
+
+describe("prazo por extenso", () => {
+  it("vira dias quando é múltiplo de 24", () => {
+    expect(prazoPorExtenso(72)).toBe("três dias");
+    expect(prazoPorExtenso(48)).toBe("dois dias");
+    expect(prazoPorExtenso(24)).toBe("um dia");
+    expect(prazoPorExtenso(168)).toBe("7 dias");
+  });
+
+  it("fica em horas quando não fecha o dia", () => {
+    expect(prazoPorExtenso(6)).toBe("seis horas");
+    expect(prazoPorExtenso(12)).toBe("12 horas");
+    expect(prazoPorExtenso(36)).toBe("36 horas");
+    expect(prazoPorExtenso(1)).toBe("uma hora");
+  });
+
+  it("concorda em gênero com a palavra que vem depois", () => {
+    // "duas horas" e "dois dias": o mesmo número, palavras diferentes. Escrever
+    // o masculino nos dois lugares é o erro que passa despercebido em revisão
+    // e salta aos olhos de quem recebe a mensagem.
+    expect(prazoPorExtenso(2)).toBe("duas horas");
+    expect(prazoPorExtenso(48)).toBe("dois dias");
   });
 });

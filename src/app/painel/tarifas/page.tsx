@@ -99,6 +99,7 @@ async function Conteudo() {
         </p>
         <CondicoesDaCasa
           sinalPercentual={dados.propriedade.sinalPontosBase / 100}
+          horasParaPagarSinal={dados.propriedade.horasParaPagarSinal}
           checkin={dados.propriedade.checkinPadrao.slice(0, 5)}
           checkout={dados.propriedade.checkoutPadrao.slice(0, 5)}
           emailContato={dados.propriedade.emailContato}

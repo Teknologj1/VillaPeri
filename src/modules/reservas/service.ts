@@ -285,6 +285,13 @@ export type DadosDaReservaNova = {
     | "marketplace";
   descontoPontosBase?: number;
   /** Minutos que a pré-reserva segura as noites. */
+  /**
+   * Quanto tempo segurar as noites, em minutos.
+   *
+   * Em branco, vale o prazo da casa (`horasParaPagarSinal`), que é o normal.
+   * Passar um número aqui é para o caso excepcional em que alguém combinou
+   * outro prazo com o hóspede — não para cada canal ter o seu.
+   */
   minutosParaExpirar?: number;
   solicitacaoId?: string | null;
   observacoes?: string | null;
@@ -355,7 +362,16 @@ export async function criarReserva(
 
   const reservaId = randomUUID();
   const codigo = gerarCodigo("R");
-  const minutos = dados.minutosParaExpirar ?? 60 * 24;
+  /*
+    O prazo vem da casa, não do canal por onde o pedido entrou.
+
+    Tinha um número diferente em cada caminho — seis horas pelo site, doze pela
+    RIIA, vinte e quatro pelo balcão —, e ninguém sabia de cabeça qual era o do
+    caso à frente: o hóspede que pedia pelo site e ligava em seguida ouvia da
+    recepção um prazo que não era o dele. Agora é um só, editável em Tarifas,
+    porque é decisão comercial que muda com a estação.
+  */
+  const minutos = dados.minutosParaExpirar ?? propriedade.horasParaPagarSinal * 60;
 
   const [criada] = await tx
     .insert(reserva)
@@ -472,7 +488,7 @@ export async function criarReserva(
 export async function pedirComoPreReserva(
   tx: Tx,
   anfitriaoId: string,
-  dados: DadosDaSolicitacaoNova & { minutosParaExpirar: number; autor: Autor },
+  dados: DadosDaSolicitacaoNova & { minutosParaExpirar?: number; autor: Autor },
 ): Promise<{ codigo: string; reservaId: string } | null> {
   const [tipo] = await listarTipos(tx);
   if (!tipo) return null;

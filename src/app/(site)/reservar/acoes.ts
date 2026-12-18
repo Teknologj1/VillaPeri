@@ -35,21 +35,25 @@ export type EstadoDoPedido = { erro: string } | null;
 /** Quantos pedidos o mesmo telefone pode abrir por hora. */
 const LIMITE_POR_TELEFONE = 3;
 
-/**
- * Quanto tempo a pré-reserva nascida do site segura as noites.
- *
- * Seis horas, contra as 24 do balcão, e a diferença é proposital. A
- * especificação original dizia que o pedido do site NÃO devia segurar noites,
- * porque formulário aberto que reserva datas é formulário que robô usa para
- * travar o calendário. O risco não sumiu porque mudamos de ideia — passou a
- * ser contido por três coisas em vez de uma: o limite por telefone, este
- * prazo curto, e a expiração, que devolve as noites sozinha.
- *
- * Seis horas são de sobra para quem está decidindo agora e curtas o bastante
- * para que um ataque precise insistir a noite inteira para manter uma data
- * presa.
- */
-const MINUTOS_DO_SITE = 6 * 60;
+/*
+  Por que não há mais um prazo próprio do site.
+
+  Havia: seis horas, contra as 24 do balcão. A especificação original dizia que
+  o pedido do site NÃO devia segurar noites, porque formulário aberto que
+  reserva datas é formulário que robô usa para travar o calendário, e o prazo
+  curto era uma das três coisas que continham esse risco — junto com o limite
+  por telefone, logo abaixo, e a expiração, que devolve as noites sozinha.
+
+  A casa decidiu que seis horas apertavam demais quem pede à noite e só resolve
+  no dia seguinte, e que o prazo tem de ser um só em todos os canais. Então o
+  prazo passou a ser o da propriedade (`horasParaPagarSinal`, editável em
+  Tarifas), e das três contenções restam duas.
+
+  O que isso custa, escrito aqui para quem for mexer: com um prazo longo, um
+  robô que vença o limite por telefone prende datas por muito mais tempo. Se
+  isso aparecer, o remédio não é encurtar o prazo de novo — é limitar quantas
+  pré-reservas abertas o mesmo telefone pode ter, como a rota da RIIA já faz.
+*/
 
 /**
  * Registra o pedido e leva à página de confirmação.
@@ -109,7 +113,6 @@ export async function solicitarReserva(
 
       const presa = await pedirComoPreReserva(tx, anfitriaoId, {
         ...comum,
-        minutosParaExpirar: MINUTOS_DO_SITE,
         autor: { tipo: "sistema" },
       });
       return presa ? { codigo: presa.codigo, segurou: true } : null;

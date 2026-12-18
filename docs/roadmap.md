@@ -135,9 +135,15 @@ infraestrutura nova.
 **diário**, e algo mais frequente **faz o build falhar** (já aconteceu com
 `*/10 * * * *`). Quatro dos cinco eventos trabalham bem assim.
 
-O quinto não: a pré-reserva criada pela RIIA dura **doze horas**, e uma que
-nasce logo depois da varredura vence antes da seguinte — o aviso que a
-salvaria não sai.
+O quinto deixou de ser problema em dezembro, quando o prazo do sinal passou a
+ser **72 horas** em todos os canais: antes a pré-reserva da RIIA durava doze
+horas, e uma que nascesse logo depois da varredura vencia antes da seguinte —
+o aviso que a salvaria não saía. Com 72 horas, toda pré-reserva atravessa pelo
+menos duas passadas do cron, e o aviso cabe.
+
+A contagem abaixo fica mesmo assim, porque o prazo é editável no painel: quem
+baixá-lo para menos de 24 horas volta a cair no mesmo buraco, e a rota do cron
+é quem conta isso em voz alta.
 
 Em vez de esconder isso, a rota do cron **conta**: cada passada devolve
 `preReservasQueVenceramSemAviso`, com o código de cada reserva que caiu em

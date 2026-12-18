@@ -260,7 +260,9 @@ opcionais.
 ```
 
 Dois limites que valem conhecer: a pré-reserva da RIIA segura as noites por
-**12 horas**, e o mesmo telefone pode ter no máximo **2 pré-reservas abertas**
+**72 horas** — o prazo é um só em todos os canais, e o proprietário o edita no
+painel, então leiam o campo `expiraEm` da resposta em vez de contar as horas
+por conta —, e o mesmo telefone pode ter no máximo **2 pré-reservas abertas**
 ao mesmo tempo.
 
 **Erro de corrida:** `409 noite_ocupada`, quando alguém tomou a data entre a
