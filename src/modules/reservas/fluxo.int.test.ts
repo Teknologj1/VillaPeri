@@ -27,6 +27,10 @@ import { noiteOcupada } from "@/modules/calendario/schema";
 import { notificacao } from "@/modules/notificacoes/schema";
 import { politicaCancelamento, regraTarifa } from "@/modules/tarifas/schema";
 
+import { formatarReais } from "@/lib/dinheiro";
+
+import { ajustarDesconto } from "./alteracoes";
+import { enviarCobrancaAoHospede } from "./lembretes";
 import { hospede, pagamento, reserva, solicitacao } from "./schema";
 import { listarFluxo } from "./consultas";
 import { ETAPAS_ABERTAS } from "./etapas";
@@ -655,5 +659,90 @@ describe("a lista única", () => {
       listarFluxo(tx, { etapas: [...ETAPAS_ABERTAS, "encerrada"] }),
     );
     expect(tudo.map((i) => i.nome)).toEqual(["Aberto e distante", "Fechado e antigo"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+/*
+  O desconto no meio do fluxo automático.
+
+  É o caso que motivou a mudança: a pré-reserva nasce sozinha com o preço
+  cheio, o Pix do sinal já saiu, e o proprietário decide dar desconto. O que
+  não pode acontecer é o hóspede ficar com um Pix do valor antigo.
+*/
+describe("desconto depois da pré-reserva automática", () => {
+  it("manda o Pix novo com o valor novo", async () => {
+    const { reserva: pre } = await pedirPeloSite();
+    const totalCheio = pre.totalCentavos;
+
+    const ajuste = await withTenant(anfitriaoId, (tx) =>
+      ajustarDesconto(tx, anfitriaoId, pre.id, {
+        descontoPontosBase: 1_500,
+        irParaAprovacao: false,
+        autor: AUTOR,
+      }),
+    );
+    expect(ajuste.totalCentavos).toBeLessThan(totalCheio);
+
+    /*
+      A parte a cobrar vem do próprio ajuste, não escrita à mão aqui.
+
+      É assim na tela também, e por isso: quem sabe que nada foi pago é a
+      função do ajuste, que tem a guarda. Um "saldo" no lugar do "sinal"
+      cobraria a estadia inteira de quem ainda não deu entrada — e, escrito na
+      tela, nenhum teste o alcançaria.
+    */
+    expect(ajuste.parteACobrar).toBe("sinal");
+
+    const envio = await withTenant(anfitriaoId, (tx) =>
+      enviarCobrancaAoHospede(tx, anfitriaoId, pre.id, ajuste.parteACobrar!, AUTOR),
+    );
+    expect(envio.valorCentavos).toBe(ajuste.sinalCentavos);
+    expect(envio.valorCentavos).not.toBe(ajuste.totalCentavos);
+
+    const cobrancas = await avisos("cobranca.enviada");
+    expect(cobrancas.length).toBeGreaterThan(0);
+
+    /*
+      O valor NOVO no corpo, e o antigo em lugar nenhum.
+
+      Conferir só a presença do novo deixaria passar o defeito real: uma
+      mensagem que trouxesse os dois valores, o velho em cima e o novo embaixo,
+      é pior do que não mandar — o hóspede paga o primeiro que vê.
+    */
+    // O sinal antigo vem da própria linha, não de uma conta refeita aqui:
+    // refazer a conta faria o teste errar junto com o código se o
+    // arredondamento mudasse.
+    const novo = formatarReais(ajuste.sinalCentavos);
+    const antigo = formatarReais(pre.sinalCentavos);
+    expect(novo).not.toBe(antigo);
+    for (const c of cobrancas) {
+      expect(c.corpo).toContain(novo);
+      expect(c.corpo).not.toContain(antigo);
+    }
+  });
+
+  it("a mensagem da pré-reserva, essa sim, fica com o valor de quando saiu", async () => {
+    /*
+      A primeira mensagem não se reescreve: ela é o registro do que foi dito
+      naquele momento, e a fila já pode tê-la entregue. É a cobrança nova que
+      corrige — e é por isso que o ajuste manda uma, em vez de tentar consertar
+      a anterior.
+    */
+    const { reserva: pre } = await pedirPeloSite();
+    const antesDoAjuste = (await avisos("pre_reserva.criada")).map((n) => n.corpo);
+
+    await withTenant(anfitriaoId, (tx) =>
+      ajustarDesconto(tx, anfitriaoId, pre.id, {
+        descontoPontosBase: 1_500,
+        irParaAprovacao: false,
+        autor: AUTOR,
+      }),
+    );
+
+    expect((await avisos("pre_reserva.criada")).map((n) => n.corpo)).toEqual(
+      antesDoAjuste,
+    );
   });
 });

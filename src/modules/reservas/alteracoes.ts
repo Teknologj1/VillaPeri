@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import type { Tx } from "@/db/tenant";
 import { type Noite, noitesDaEstadia } from "@/lib/data";
@@ -10,10 +10,11 @@ import {
 } from "@/modules/anfitriao";
 import { type Autor, auditar } from "@/modules/auditoria";
 import { liberarNoitesPorOrigem, ocuparNoites } from "@/modules/calendario";
-import { buscarPoliticaPadrao, orcarEstadia } from "@/modules/tarifas";
+import { buscarPoliticaPadrao, orcarEstadia, reaplicarDescontoManual } from "@/modules/tarifas";
 import type { Orcamento } from "@/modules/tarifas";
 
-import { reserva } from "./schema";
+import type { ParteACobrar } from "./cobranca";
+import { pagamento, reserva } from "./schema";
 import { type StatusReserva, seguraNoites } from "./status";
 
 /**
@@ -373,5 +374,199 @@ export async function saidaAntecipada(
     noitesLiberadas: liberadas.length,
     valorDasNoitesLiberadasCentavos: valorLiberado,
     devolucaoCentavos: devolucao,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Desconto
+// ---------------------------------------------------------------------------
+
+export type PedidoDeAjusteDeDesconto = {
+  descontoPontosBase: number;
+  /**
+   * Se o desconto passa do que quem ajusta concede sozinho.
+   *
+   * Quem decide é a tela, não o serviço: `descontoDentroDoLimite` lê a sessão
+   * do painel, e aqui não há sessão nenhuma. Mesmo desenho de
+   * `criarNovaReserva`.
+   */
+  irParaAprovacao: boolean;
+  autor: Autor;
+};
+
+export type ResultadoDoAjusteDeDesconto = {
+  totalAnteriorCentavos: number;
+  totalCentavos: number;
+  sinalCentavos: number;
+  descontoCentavos: number;
+  foiParaAprovacao: boolean;
+  /**
+   * O que cobrar do hóspede agora que o valor mudou, ou `null` para não cobrar.
+   *
+   * Vem daqui, e não da tela, por duas razões.
+   *
+   * A primeira: quem sabe que nada foi pago é esta função — ela tem a guarda
+   * que garante isso. Na tela seria um literal solto que nenhum teste alcança,
+   * e trocar "sinal" por "saldo" cobraria a estadia inteira de quem ainda nem
+   * deu entrada.
+   *
+   * A segunda, descoberta no navegador: é `null` quando a reserva fica
+   * **aguardando aprovação**. Pedir o Pix de um desconto que o Gerente ainda
+   * não aprovou é prometer um preço que pode não valer — e, se ele recusar, o
+   * hóspede já pagou o valor errado. É a mesma regra que `avisarPreReserva` já
+   * aplica no nascimento: fora de `pre_reserva`, não se fala com o hóspede.
+   */
+  parteACobrar: ParteACobrar | null;
+};
+
+/**
+ * O proprietário dá desconto numa reserva que já existe.
+ *
+ * Existe porque o desconto só morava no formulário do balcão
+ * (`reservas/nova`), e desde que a pré-reserva passa a nascer sozinha do site
+ * e da RIIA, o caminho mais comum deixou de passar por lá. O sistema ficou
+ * melhor no automático e tirou a tesoura de quem decide preço.
+ *
+ * Recalcula a partir do orçamento JÁ GUARDADO, por `reaplicarDescontoManual`,
+ * e não por `orcarEstadia`: o orçamento da reserva é a cópia do preço do dia
+ * em que ela foi fechada, e reprecificar traria a tabela de tarifas de hoje —
+ * mexendo na diária de quem só pediu desconto.
+ *
+ * Não toca no calendário. Dinheiro não mexe em data, e as noites que esta
+ * reserva segura continuam exatamente as mesmas.
+ */
+export async function ajustarDesconto(
+  tx: Tx,
+  anfitriaoId: string,
+  reservaId: string,
+  pedido: PedidoDeAjusteDeDesconto,
+): Promise<ResultadoDoAjusteDeDesconto> {
+  const { descontoPontosBase } = pedido;
+
+  if (
+    !Number.isInteger(descontoPontosBase) ||
+    descontoPontosBase < 0 ||
+    descontoPontosBase > 10_000
+  ) {
+    throw new AlteracaoInvalidaError(
+      "desconto_invalido",
+      "O desconto tem de ser entre 0% e 100%.",
+    );
+  }
+
+  const [atual] = await tx
+    .select()
+    .from(reserva)
+    .where(eq(reserva.id, reservaId))
+    .limit(1);
+  if (!atual) {
+    throw new AlteracaoInvalidaError("nao_encontrada", "Reserva não encontrada.");
+  }
+
+  if (atual.status !== "pre_reserva" && atual.status !== "aguardando_aprovacao") {
+    throw new AlteracaoInvalidaError(
+      "etapa_invalida",
+      "O valor só muda enquanto a reserva espera o sinal. Depois de " +
+        "confirmada, o caminho para devolver dinheiro é o reembolso.",
+    );
+  }
+
+  /*
+    Nada pago ainda.
+
+    Não é redundante com a guarda de status: a caixa "não confirmar ainda" do
+    lançamento de pagamento existe justamente para deixar uma pré-reserva com
+    sinal recebido e status intacto. Baixar o total ali mexeria no saldo de
+    quem já pôs dinheiro — e, se o desconto for grande, criaria valor a
+    devolver sem ninguém decidir devolver nada.
+  */
+  const [{ pago } = { pago: 0 }] = await tx
+    .select({ pago: sql<number>`coalesce(sum(${pagamento.valorCentavos}), 0)::int` })
+    .from(pagamento)
+    .where(eq(pagamento.reservaId, reservaId));
+  if (pago !== 0) {
+    throw new AlteracaoInvalidaError(
+      "ja_tem_pagamento",
+      "Esta reserva já tem pagamento lançado. Com dinheiro recebido, o " +
+        "ajuste deixa de ser desconto e vira reembolso.",
+    );
+  }
+
+  if (descontoPontosBase === atual.descontoPontosBase) {
+    throw new AlteracaoInvalidaError(
+      "sem_mudanca",
+      "O desconto já é esse.",
+    );
+  }
+
+  const propriedade = await buscarPropriedade(tx);
+  const orcamento = reaplicarDescontoManual(
+    atual.orcamento as Orcamento,
+    descontoPontosBase,
+    propriedade.sinalPontosBase,
+  );
+
+  /*
+    A aprovação só anda para cima.
+
+    `pre_reserva → aguardando_aprovacao` existe na tabela de transições;
+    o contrário, não. Baixar o desconto de uma reserva que já está aguardando
+    NÃO a devolve para `pre_reserva`: inventar essa transição aqui tiraria do
+    Gerente uma decisão que já está na mesa dele.
+  */
+  const foiParaAprovacao =
+    pedido.irParaAprovacao && atual.status === "pre_reserva";
+  const statusDepois: StatusReserva = foiParaAprovacao
+    ? "aguardando_aprovacao"
+    : atual.status;
+
+  await tx
+    .update(reserva)
+    .set({
+      orcamento,
+      totalCentavos: orcamento.totalCentavos,
+      sinalCentavos: orcamento.sinalCentavos,
+      descontoPontosBase,
+      ...(foiParaAprovacao ? { status: "aguardando_aprovacao" as const } : {}),
+      atualizadoEm: new Date(),
+    })
+    .where(eq(reserva.id, reservaId));
+
+  await auditar(tx, {
+    anfitriaoId,
+    entidade: "reserva",
+    entidadeId: reservaId,
+    acao: "ajustou_desconto",
+    valorAntes: {
+      descontoPontosBase: atual.descontoPontosBase,
+      totalCentavos: atual.totalCentavos,
+      sinalCentavos: atual.sinalCentavos,
+      status: atual.status,
+    },
+    valorDepois: {
+      descontoPontosBase,
+      totalCentavos: orcamento.totalCentavos,
+      sinalCentavos: orcamento.sinalCentavos,
+      status: statusDepois,
+    },
+    autor: pedido.autor,
+  });
+
+  return {
+    totalAnteriorCentavos: atual.totalCentavos,
+    totalCentavos: orcamento.totalCentavos,
+    sinalCentavos: orcamento.sinalCentavos,
+    descontoCentavos: orcamento.descontoManualCentavos,
+    foiParaAprovacao,
+    /*
+      O sinal, e só quando a reserva termina em `pre_reserva`.
+
+      Sinal e não total: a guarda de pagamento acima garante que nada entrou, e
+      o que se pede a quem ainda não pagou nada é a entrada.
+
+      `null` enquanto espera aprovação — tanto a que este ajuste causou quanto
+      a que já estava lá —, porque o preço ainda não é definitivo.
+    */
+    parteACobrar: statusDepois === "pre_reserva" ? "sinal" : null,
   };
 }

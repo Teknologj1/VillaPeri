@@ -134,9 +134,12 @@ export {
 
 export {
   AlteracaoInvalidaError,
+  type PedidoDeAjusteDeDesconto,
   type PedidoDeRemarcacao,
   type ResultadoDaAlteracao,
   type ResultadoDaSaidaAntecipada,
+  type ResultadoDoAjusteDeDesconto,
+  ajustarDesconto,
   remarcar,
   saidaAntecipada,
 } from "./alteracoes";
