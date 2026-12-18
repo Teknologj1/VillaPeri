@@ -39,6 +39,20 @@ export function ajustar(centavos: number, percentual: number): number {
   return centavos + aplicarPercentual(centavos, percentual);
 }
 
+/**
+ * O percentual que a pessoa digita, em pontos-base inteiros.
+ * `pontosBaseDePercentual(8.5)` = 850.
+ *
+ * Existe para que a TELA e o BANCO usem a mesma conversão. A prévia do
+ * desconto na ficha calcula o valor novo no navegador, enquanto se digita, e
+ * a ação do servidor calcula de novo antes de gravar: se as duas arredondarem
+ * diferente, a tela mostra um total e o banco guarda outro — e quem percebe
+ * primeiro é o hóspede, pelo Pix.
+ */
+export function pontosBaseDePercentual(percentual: number): number {
+  return Math.round(percentual * 100);
+}
+
 /** Formata para exibição em português: 123456 → "R$ 1.234,56". */
 export function formatarReais(centavos: number): string {
   return new Intl.NumberFormat("pt-BR", {

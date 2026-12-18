@@ -8,7 +8,11 @@ import { withTenant } from "@/db/tenant";
 import { env } from "@/env";
 import { comoNoite, hojeNaPropriedade } from "@/lib/data";
 import { entregarEmSeguida } from "@/lib/entregar";
-import { centavosDeTexto, formatarReais } from "@/lib/dinheiro";
+import {
+  centavosDeTexto,
+  formatarReais,
+  pontosBaseDePercentual,
+} from "@/lib/dinheiro";
 import { exigirSessao } from "@/lib/sessao";
 import { descontoDentroDoLimite, podeNoModulo } from "@/modules/autenticacao";
 import { NoiteIndisponivelError } from "@/modules/calendario";
@@ -592,7 +596,7 @@ export async function ajustarValores(
   }
   const { codigo, descontoPercentual } = analise.data;
 
-  const descontoPontosBase = Math.round(descontoPercentual * 100);
+  const descontoPontosBase = pontosBaseDePercentual(descontoPercentual);
   const irParaAprovacao = !descontoDentroDoLimite(sessao, descontoPontosBase);
   const autor = { tipo: "usuario" as const, id: sessao.usuarioId };
 
