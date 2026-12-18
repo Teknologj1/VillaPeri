@@ -227,6 +227,7 @@ export function FormularioDeRegra({ regra }: { regra: RegraNaTela }) {
 
 export function CondicoesDaCasa({
   sinalPercentual,
+  horasParaPagarSinal,
   checkin,
   checkout,
   emailContato,
@@ -235,6 +236,7 @@ export function CondicoesDaCasa({
   linkAvaliacao,
 }: {
   sinalPercentual: number;
+  horasParaPagarSinal: number;
   checkin: string;
   checkout: string;
   emailContato: string | null;
@@ -269,6 +271,28 @@ export function CondicoesDaCasa({
           />
           <p className="mt-1.5 text-xs text-tinta-suave">
             Cobrado no ato da reserva; o restante no check-in.
+          </p>
+        </div>
+
+        <div>
+          <label htmlFor="horasParaPagarSinal" className="block text-sm font-medium">
+            Prazo para pagar o sinal (horas)
+          </label>
+          <input
+            id="horasParaPagarSinal"
+            name="horasParaPagarSinal"
+            type="number"
+            min={1}
+            max={720}
+            step={1}
+            required
+            defaultValue={horasParaPagarSinal}
+            className={CAMPO}
+          />
+          <p className="mt-1.5 text-xs text-tinta-suave">
+            Quanto tempo a pré-reserva segura as noites, em qualquer canal. 72
+            = três dias. Vencido o prazo, as datas voltam sozinhas ao
+            calendário.
           </p>
         </div>
 

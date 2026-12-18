@@ -211,6 +211,7 @@ export async function Cotacao({ p }: { p: Pedido }) {
           adultos={p.adultos}
           criancas={p.criancas}
           totalCentavos={orcamento.totalCentavos}
+          horasGuardadas={propriedade.horasParaPagarSinal}
         />
       </div>
     );

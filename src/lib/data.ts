@@ -289,3 +289,30 @@ export function horasAteCheckin(
   const checkin = instanteNaPropriedade(entrada, horaCheckin, fuso);
   return (checkin.getTime() - agora.getTime()) / 3_600_000;
 }
+
+/**
+ * Um prazo em horas, escrito como gente fala.
+ *
+ * Existe porque o prazo da pré-reserva virou campo editável, e três telas o
+ * mostram ao hóspede. Com o número cravado no texto, trocar o campo em Tarifas
+ * deixaria as frases mentindo — sem erro nenhum, só a promessa errada no ar.
+ *
+ * Múltiplos de 24 viram dias, porque é assim que a pessoa guarda a informação:
+ * "três dias" ela lembra amanhã, "72 horas" ela tem de converter. O resto fica
+ * em horas, que é como um prazo curto faz sentido.
+ */
+export function prazoPorExtenso(horas: number): string {
+  // Duas listas, porque "hora" é feminina e "dia" é masculino: "duas horas" e
+  // "dois dias". Uma lista só obrigaria a escolher um gênero e errar o outro.
+  const FEMININO = ["zero", "uma", "duas", "três", "quatro", "cinco", "seis"];
+  const MASCULINO = ["zero", "um", "dois", "três", "quatro", "cinco", "seis"];
+
+  if (horas >= 24 && horas % 24 === 0) {
+    const dias = horas / 24;
+    if (dias === 1) return "um dia";
+    return `${dias <= 6 ? MASCULINO[dias] : dias} dias`;
+  }
+
+  if (horas === 1) return "uma hora";
+  return `${horas <= 6 ? FEMININO[horas] : horas} horas`;
+}

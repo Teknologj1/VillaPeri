@@ -27,9 +27,6 @@ import { ErroDeFerramenta, RespostaDaFerramenta, rota } from "../_nucleo";
 /** Quantas pré-reservas abertas o mesmo telefone pode ter. */
 const MAXIMO_ABERTAS_POR_TELEFONE = 2;
 
-/** Quanto tempo a pré-reserva da RIIA segura as noites. */
-const MINUTOS_PARA_EXPIRAR = 12 * 60;
-
 export const POST = rota({
   ferramenta: "criar_pre_reserva",
   entrada: preReserva,
@@ -121,7 +118,6 @@ export const POST = rota({
           está em curso.
         */
         avisar: "sem-whatsapp-ao-hospede",
-        minutosParaExpirar: MINUTOS_PARA_EXPIRAR,
         observacoes: d.observacao || null,
         autor: { tipo: "riia", chaveId: ctx.chave.id, conversaId: ctx.conversaId ?? undefined },
       });

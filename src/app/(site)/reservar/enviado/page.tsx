@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { prazoPorExtenso } from "@/lib/data";
 import { contatoDaCasa, linkDoWhatsApp } from "@/lib/contato-da-casa";
 import { CASA } from "@/modules/conteudo";
 
@@ -19,7 +20,7 @@ async function Confirmacao({
   const codigo = Array.isArray(q.codigo) ? q.codigo[0] : q.codigo;
   const segurou = (Array.isArray(q.segurou) ? q.segurou[0] : q.segurou) === "1";
 
-  const { whatsapp } = await contatoDaCasa();
+  const { whatsapp, horasParaPagarSinal } = await contatoDaCasa();
   const href = linkDoWhatsApp(
     whatsapp,
     `Olá! Acabei de enviar um pedido de reserva na ${CASA.nome}${
@@ -43,7 +44,7 @@ async function Confirmacao({
       </p>
       <p className="mt-3 leading-relaxed text-tinta-suave">
         {segurou
-          ? "As noites ficam guardadas por seis horas. Assim que o sinal entrar, a reserva é confirmada — e, se o prazo passar antes, as datas voltam a ficar disponíveis."
+          ? `As noites ficam guardadas por ${prazoPorExtenso(horasParaPagarSinal)}. Assim que o sinal entrar, a reserva é confirmada — e, se o prazo passar antes, as datas voltam a ficar disponíveis.`
           : "O pedido ainda não garante as datas — elas ficam reservadas depois da nossa confirmação e do sinal."}
       </p>
 

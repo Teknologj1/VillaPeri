@@ -1,0 +1,1 @@
+ALTER TABLE "propriedade" ADD COLUMN "horas_para_pagar_sinal" integer DEFAULT 72 NOT NULL;

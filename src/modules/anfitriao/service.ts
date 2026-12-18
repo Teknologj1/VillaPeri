@@ -232,6 +232,8 @@ export async function lembrarResposta(
 export type PropriedadeParaEditar = {
   /** Percentual do sinal em pontos-base: 30% = 3000. */
   sinalPontosBase?: number;
+  /** Quanto tempo a pré-reserva segura as noites, em horas. */
+  horasParaPagarSinal?: number;
   checkinPadrao?: string;
   checkoutPadrao?: string;
   emailContato?: string | null;

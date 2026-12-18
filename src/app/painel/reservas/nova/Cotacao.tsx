@@ -214,6 +214,7 @@ export async function Cotacao({ pedido }: { pedido: Pedido }) {
             })),
             limiteDeDesconto,
             desconto: pedido.desconto,
+            horasGuardadas: propriedade.horasParaPagarSinal,
             solicitacaoId: pedido.solicitacaoId,
             prefill: solicitacao
               ? {

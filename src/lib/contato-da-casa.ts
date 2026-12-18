@@ -12,6 +12,15 @@ export type ContatoDaCasa = {
   /** Só dígitos, com país e DDD: 5562999999999. Nulo quando não cadastrado. */
   whatsapp: string | null;
   email: string | null;
+  /**
+   * O prazo do sinal, em horas, como o painel cadastrou.
+   *
+   * Vem junto porque a página de pedido enviado precisa dizer por quanto
+   * tempo as noites ficam guardadas, e um número escrito à mão no texto
+   * mente no dia em que o proprietário mudar o prazo. Quando não dá para
+   * ler o banco, vale o mesmo padrão da coluna: 72.
+   */
+  horasParaPagarSinal: number;
 };
 
 /**
@@ -46,18 +55,20 @@ export async function contatoDaCasa(): Promise<ContatoDaCasa> {
   */
   try {
     const anfitriaoId = await anfitriaoDaCasa();
-    if (!anfitriaoId) return { whatsapp: null, email: null };
+    if (!anfitriaoId)
+      return { whatsapp: null, email: null, horasParaPagarSinal: 72 };
 
     return await withTenant(anfitriaoId, async (tx) => {
       const propriedade = await buscarPropriedade(tx);
       return {
         whatsapp: propriedade.whatsappContato?.replace(/\D/g, "") || null,
         email: propriedade.emailContato || null,
+        horasParaPagarSinal: propriedade.horasParaPagarSinal,
       };
     });
   } catch (erro) {
     console.error("[contato] não foi possível ler o contato da casa:", erro);
-    return { whatsapp: null, email: null };
+    return { whatsapp: null, email: null, horasParaPagarSinal: 72 };
   }
 }
 

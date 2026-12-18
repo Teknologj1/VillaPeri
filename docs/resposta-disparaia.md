@@ -62,7 +62,7 @@ Vocês implementaram só ferramentas de nível 1 — disponibilidade, sugerir
 datas, acomodações, políticas, base local e transferir — e deixaram
 `criar_pre_reserva` de fora com um raciocínio que nos convenceu: sem function
 calling não há sinal confiável de "o hóspede aceitou ESTAS datas", e uma
-pré-reserva criada por engano segura as noites da casa por 12 horas.
+pré-reserva criada por engano segura as noites da casa por 72 horas.
 
 Então a chave não precisa alcançar o nível 2. Uma chave que pode mais do que
 se usa é exposição sem contrapartida — se um dia a pré-reserva automática

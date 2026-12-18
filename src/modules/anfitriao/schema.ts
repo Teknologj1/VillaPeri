@@ -200,6 +200,21 @@ export const propriedade = pgTable(
     sinalPontosBase: integer("sinal_pontos_base").notNull().default(3000),
 
     /**
+     * Quanto tempo a pré-reserva segura as noites, em horas, até o sinal.
+     *
+     * Coluna, e não constante no código, porque é decisão comercial e muda com
+     * a estação: em alta temporada segurar três dias de graça custa diária, e
+     * em baixa um prazo curto espanta quem só queria pensar até amanhã. Quem
+     * decide isso é a casa, não quem programa.
+     *
+     * Vale para todos os canais — site, RIIA e balcão —, de propósito: tinha
+     * um prazo diferente para cada um, ninguém sabia de cabeça qual era o do
+     * caso à frente, e o hóspede que ligava depois de pedir pelo site ouvia da
+     * recepção um prazo que não era o dele.
+     */
+    horasParaPagarSinal: integer("horas_para_pagar_sinal").notNull().default(72),
+
+    /**
      * Para onde vão os avisos destinados ao anfitrião.
      *
      * No banco, e não em variável de ambiente, porque é dado do anfitrião: no

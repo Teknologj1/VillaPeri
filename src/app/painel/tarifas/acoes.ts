@@ -111,6 +111,15 @@ export async function salvarRegraTarifa(
 
 const esquemaCondicoes = z.object({
   sinalPercentual: z.coerce.number().min(0).max(100),
+  /*
+    De uma hora a trinta dias.
+
+    O mínimo não é zero porque uma pré-reserva que nasce vencida não é
+    pré-reserva: ela some da lista antes de alguém ler o aviso, e quem pediu
+    pelo site vê "datas guardadas" numa reserva que já caiu. O máximo existe
+    para que um dedo errado não segure o calendário por anos.
+  */
+  horasParaPagarSinal: z.coerce.number().int().min(1).max(720),
   checkin: z.string().regex(/^\d{2}:\d{2}$/, "Horário no formato 14:00."),
   checkout: z.string().regex(/^\d{2}:\d{2}$/, "Horário no formato 12:00."),
   emailContato: z.union([z.email(), z.literal("")]).optional(),
@@ -146,6 +155,7 @@ export async function salvarCondicoesDaCasa(
         // percentual do sistema — float aqui vira diferença de centavo no
         // sinal entre o que o site cotou e o que a reserva gravou.
         sinalPontosBase: Math.round(d.sinalPercentual * 100),
+        horasParaPagarSinal: d.horasParaPagarSinal,
         checkinPadrao: d.checkin,
         checkoutPadrao: d.checkout,
         emailContato: d.emailContato || null,

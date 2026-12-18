@@ -437,6 +437,52 @@ describe("criar reserva", () => {
     expect(r.totalCentavos).toBe(semDesconto - Math.round(semDesconto * 0.2));
   });
 
+  it("o prazo da pré-reserva vem do cadastro da casa", async () => {
+    /*
+      O número NÃO está escrito aqui dentro, e é esse o ponto do teste.
+
+      Até dezembro cada caminho trazia o seu: seis horas pelo site, doze pela
+      RIIA, vinte e quatro no balcão — três constantes em três arquivos, e
+      nenhuma tela onde o proprietário pudesse olhar e dizer qual valia. Agora
+      vale o que está na coluna, e o teste prova isso mudando a coluna.
+    */
+    const [antes] = await dbOwner
+      .select({ horas: propriedade.horasParaPagarSinal })
+      .from(propriedade)
+      .where(eq(propriedade.id, propriedadeId))
+      .limit(1);
+    expect(antes!.horas).toBe(72);
+
+    const r = await withTenant(anfitriaoId, (tx) =>
+      criarReserva(tx, anfitriaoId, pedido()),
+    );
+    const horas = (r.expiraEm!.getTime() - Date.now()) / 3_600_000;
+    expect(horas).toBeGreaterThan(71.5);
+    expect(horas).toBeLessThanOrEqual(72);
+
+    await dbOwner
+      .update(propriedade)
+      .set({ horasParaPagarSinal: 10 })
+      .where(eq(propriedade.id, propriedadeId));
+    try {
+      const outra = await withTenant(anfitriaoId, (tx) =>
+        criarReserva(
+          tx,
+          anfitriaoId,
+          pedido({ entrada: "2027-05-10", saida: "2027-05-12" }),
+        ),
+      );
+      const depois = (outra.expiraEm!.getTime() - Date.now()) / 3_600_000;
+      expect(depois).toBeGreaterThan(9.5);
+      expect(depois).toBeLessThanOrEqual(10);
+    } finally {
+      await dbOwner
+        .update(propriedade)
+        .set({ horasParaPagarSinal: 72 })
+        .where(eq(propriedade.id, propriedadeId));
+    }
+  });
+
   it("grava auditoria da criação", async () => {
     const r = await withTenant(anfitriaoId, (tx) =>
       criarReserva(tx, anfitriaoId, pedido()),

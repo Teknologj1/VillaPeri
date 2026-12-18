@@ -278,7 +278,7 @@ Quatro merecem atenção de vocês:
 
 - **`pre_reserva.criada` é o novo primeiro contato, e o mais importante da
   lista.** Desde dezembro, pedido feito pelo site com as datas livres vira
-  pré-reserva na hora: as noites ficam guardadas por seis horas e esta
+  pré-reserva na hora: as noites ficam guardadas por 72 horas e esta
   mensagem sai sozinha, com código, datas, valor, prazo e o Pix do sinal. É a
   única mensagem que o hóspede recebe nesse caminho — `solicitacao.criada`
   **não** sai junto, de propósito, para ele não receber dois WhatsApps
