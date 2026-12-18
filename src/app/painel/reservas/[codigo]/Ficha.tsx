@@ -34,6 +34,7 @@ import { CodigoPix } from "./Pix";
 import { SemAcesso } from "../../_componentes/SemAcesso";
 import {
   AcoesDaFnrh,
+  AjustarValores,
   ApagarReserva,
   BotoesDeStatus,
   FormularioDePagamento,
@@ -159,6 +160,19 @@ export async function Ficha({ codigo }: { codigo: string }) {
   const status = r.status as StatusReserva;
   const orcamento = r.orcamento as Orcamento;
   const falta = r.totalCentavos - ficha.pagoCentavos;
+
+  /*
+    Quem pode mexer no valor, e quando.
+
+    As duas condições do ajuste, do jeito que o serviço as exige: etapa que
+    ainda espera o sinal, e nenhum pagamento lançado. A segunda não é
+    consequência da primeira — a caixa "não confirmar ainda" deixa pré-reserva
+    com sinal recebido —, e é por isso que são duas.
+  */
+  const podeLancar = podeNoModulo(sessao, "reservas", "lancar");
+  const podeAjustar =
+    (status === "pre_reserva" || status === "aguardando_aprovacao") &&
+    ficha.pagoCentavos === 0;
 
   const dadosDaCobranca = {
     codigo: r.codigo,
@@ -337,6 +351,28 @@ export async function Ficha({ codigo }: { codigo: string }) {
           </Linha>
           <Linha rotulo="Sinal">{formatarReais(r.sinalCentavos)}</Linha>
         </div>
+
+        {/*
+          O desconto, para quem decide preço.
+
+          Só aparece enquanto o ajuste é possível, e fora disso explica por quê
+          em vez de mostrar um campo que recusaria: botão desabilitado sem
+          explicação faz a pessoa clicar três vezes e concluir que quebrou.
+        */}
+        {podeLancar ? (
+          podeAjustar ? (
+            <AjustarValores
+              codigo={r.codigo}
+              descontoPontosBase={r.descontoPontosBase}
+            />
+          ) : (
+            <p className="mt-4 max-w-prose text-sm text-tinta-suave">
+              {ficha.pagoCentavos !== 0
+                ? "Esta reserva já tem pagamento lançado: com dinheiro recebido, mudar o valor deixa de ser desconto e vira reembolso."
+                : "O valor só muda enquanto a reserva espera o sinal. Depois de confirmada, o caminho para devolver dinheiro é o reembolso."}
+            </p>
+          )
+        ) : null}
       </Secao>
 
       {/* --------------------------------------------------------------- */}

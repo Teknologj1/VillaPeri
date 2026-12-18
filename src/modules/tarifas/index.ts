@@ -29,6 +29,7 @@ export {
   type TipoParaPreco,
   SemTarifaError,
   orcar,
+  reaplicarDescontoManual,
 } from "./motor";
 
 export {

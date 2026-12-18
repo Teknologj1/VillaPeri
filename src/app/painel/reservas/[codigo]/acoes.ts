@@ -10,10 +10,12 @@ import { comoNoite, hojeNaPropriedade } from "@/lib/data";
 import { entregarEmSeguida } from "@/lib/entregar";
 import { centavosDeTexto, formatarReais } from "@/lib/dinheiro";
 import { exigirSessao } from "@/lib/sessao";
-import { podeNoModulo } from "@/modules/autenticacao";
+import { descontoDentroDoLimite, podeNoModulo } from "@/modules/autenticacao";
 import { NoiteIndisponivelError } from "@/modules/calendario";
 import {
   AlteracaoInvalidaError,
+  type ResultadoDoAjusteDeDesconto,
+  ajustarDesconto,
   apagarReserva,
   buscarReservaPorCodigo,
   conferirFnrh,
@@ -550,4 +552,109 @@ export async function enviarPixAoHospede(
   return {
     aviso: `Pix de ${formatarReais(resultado.valorCentavos)} enviado por ${resultado.canais.join(" e ")}.`,
   };
+}
+
+const esquemaAjuste = z.object({
+  codigo: z.string().trim().min(3).max(20),
+  /** Em pontos-base: 10% = 1000. O formulário manda o percentual. */
+  descontoPercentual: z.coerce.number().min(0).max(100).default(0),
+});
+
+/**
+ * Dá desconto numa reserva que já existe.
+ *
+ * Exige `lancar`, o mesmo nível de quem lança reserva com desconto no balcão.
+ * O que limita aqui não é o nível e sim o percentual: a matriz de perfis diz
+ * "desconto até o limite do perfil", e acima dele a reserva vai esperar
+ * aprovação em vez de ser recusada.
+ *
+ * Duas transações, de propósito. `enviarCobrancaAoHospede` LANÇA exceção em
+ * três casos legítimos — hóspede sem e-mail e sem telefone, casa sem chave
+ * Pix, nada a cobrar —, e na mesma transação qualquer um deles desfaria o
+ * desconto: o proprietário perderia o ajuste porque ninguém cadastrou uma
+ * chave. Em Postgres não dá para capturar o erro e seguir na mesma transação,
+ * que já abortou. Então ajusta numa, cobra na outra, e o aviso conta o que
+ * aconteceu em cada uma.
+ */
+export async function ajustarValores(
+  _estado: EstadoDaAcao,
+  dados: FormData,
+): Promise<EstadoDaAcao> {
+  const sessao = await exigirSessao();
+
+  if (!podeNoModulo(sessao, "reservas", "lancar")) {
+    return { erro: "Seu perfil não ajusta valores de reserva." };
+  }
+
+  const analise = esquemaAjuste.safeParse(Object.fromEntries(dados));
+  if (!analise.success) {
+    return { erro: analise.error.issues[0]?.message ?? "Confira o desconto." };
+  }
+  const { codigo, descontoPercentual } = analise.data;
+
+  const descontoPontosBase = Math.round(descontoPercentual * 100);
+  const irParaAprovacao = !descontoDentroDoLimite(sessao, descontoPontosBase);
+  const autor = { tipo: "usuario" as const, id: sessao.usuarioId };
+
+  let ajuste: ResultadoDoAjusteDeDesconto;
+  let reservaId: string;
+  try {
+    const achado = await withTenant(sessao.anfitriaoId, async (tx) => {
+      const ficha = await buscarReservaPorCodigo(tx, codigo);
+      if (!ficha) return null;
+      return {
+        id: ficha.reserva.id,
+        ajuste: await ajustarDesconto(tx, sessao.anfitriaoId, ficha.reserva.id, {
+          descontoPontosBase,
+          irParaAprovacao,
+          autor,
+        }),
+      };
+    });
+    if (!achado) return { erro: "Reserva não encontrada." };
+    ajuste = achado.ajuste;
+    reservaId = achado.id;
+  } catch (erro) {
+    if (erro instanceof AlteracaoInvalidaError) return { erro: erro.message };
+    throw erro;
+  }
+
+  const deParaPor =
+    `De ${formatarReais(ajuste.totalAnteriorCentavos)} ` +
+    `por ${formatarReais(ajuste.totalCentavos)}.`;
+  const esperaAprovacao = ajuste.foiParaAprovacao
+    ? " A reserva ficou aguardando aprovação: o desconto passa do seu limite."
+    : "";
+
+  /*
+    O Pix antigo está na mão do hóspede com o valor velho. Mandar o novo não é
+    cortesia: sem ele, a pessoa paga o que não é mais devido.
+
+    Mas não se o preço ainda depende de aprovação — e quem decide isso é o
+    serviço, que devolve `parteACobrar` nulo nesse caso.
+  */
+  const parte = ajuste.parteACobrar;
+  let cobranca: string;
+  if (!parte) {
+    cobranca =
+      " O hóspede ainda NÃO foi avisado: o Pix sai quando o desconto for aprovado.";
+  } else {
+    try {
+      const r = await withTenant(sessao.anfitriaoId, (tx) =>
+        enviarCobrancaAoHospede(tx, sessao.anfitriaoId, reservaId, parte, autor),
+      );
+      cobranca = ` Pix de ${formatarReais(r.valorCentavos)} enviado por ${r.canais.join(" e ")}.`;
+    } catch (erro) {
+      // O ajuste está gravado; só a mensagem não saiu. Dizer as duas coisas, e
+      // não só a falha: quem lê precisa saber que o valor MUDOU e que o hóspede
+      // ainda está com o Pix antigo.
+      const porque = erro instanceof Error ? erro.message : "falha ao enviar.";
+      cobranca = ` O Pix NÃO saiu, e o hóspede está com o valor antigo: ${porque}`;
+    }
+  }
+
+  entregarEmSeguida(sessao.anfitriaoId);
+  revalidatePath(`/painel/reservas/${codigo}`);
+
+  return { aviso: deParaPor + esperaAprovacao + cobranca };
 }

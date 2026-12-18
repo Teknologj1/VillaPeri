@@ -6,6 +6,7 @@ import {
   type RegraTarifa,
   SemTarifaError,
   orcar,
+  reaplicarDescontoManual,
 } from "./motor";
 
 const PROP = "prop-1";
@@ -501,5 +502,165 @@ describe("dinheiro", () => {
       const o = orcar(pedido({ sinalPontosBase: pontos }), catalogo());
       expect(o.sinalCentavos + o.saldoCentavos).toBe(o.totalCentavos);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+/*
+  `reaplicarDescontoManual` refaz, sozinha, os passos 4 a 6 do `orcar`. São
+  duas cópias da mesma aritmética, e é por isso que estes testes comparam as
+  DUAS FUNÇÕES em vez de conferir números escritos à mão: números à mão
+  passariam a mentir junto com o código no dia em que alguém mudasse a ordem
+  dos passos no motor, que é exatamente o erro que ninguém encontra lendo.
+*/
+describe("reaplicar o desconto manual", () => {
+  /** Cada caso: um cenário com desconto manual e o catálogo que o produz. */
+  const CASOS: { nome: string; pedido: PedidoDePreco; catalogo: Catalogo }[] = [
+    {
+      nome: "simples, sem nada em volta",
+      pedido: pedido({ descontoManualPontosBase: 1_000, sinalPontosBase: 3_000 }),
+      catalogo: catalogo(),
+    },
+    {
+      nome: "com desconto de estadia longa antes",
+      pedido: pedido({
+        noites: ["2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14"],
+        descontoManualPontosBase: 1_500,
+        sinalPontosBase: 3_000,
+      }),
+      catalogo: catalogo({
+        descontosEstadiaLonga: [{ noitesMinimas: 3, percentualPontosBase: 1_000 }],
+      }),
+    },
+    {
+      nome: "com cupom percentual, que entra antes do manual",
+      pedido: pedido({
+        cupom: { codigo: "X", tipo: "percentual", valor: 1_000 },
+        descontoManualPontosBase: 500,
+        sinalPontosBase: 3_000,
+      }),
+      catalogo: catalogo(),
+    },
+    {
+      nome: "com cupom de valor fixo",
+      pedido: pedido({
+        cupom: { codigo: "X", tipo: "valor", valor: 50_000 },
+        descontoManualPontosBase: 2_000,
+        sinalPontosBase: 3_000,
+      }),
+      catalogo: catalogo(),
+    },
+    {
+      /*
+        O caso que mais engana. Extras entram DEPOIS do desconto, então 10% de
+        desconto não é 10% do total — e quem reescrevesse esta conta somando os
+        extras antes acertaria todos os outros casos e erraria só este.
+      */
+      nome: "com extras, que entram depois do desconto",
+      pedido: pedido({ descontoManualPontosBase: 1_000, sinalPontosBase: 3_000 }),
+      catalogo: catalogo({
+        extras: [
+          { id: "t", nome: "Taxa", valorCentavos: 7_777, cobranca: "pessoa_noite", obrigatorio: true },
+        ],
+      }),
+    },
+    {
+      nome: "com adicional de ocupação",
+      pedido: pedido({
+        adultos: 7,
+        criancas: 1,
+        tipo: { id: TIPO, modoPreco: "ocupacao", ocupacaoBase: 4 },
+        descontoManualPontosBase: 1_000,
+        sinalPontosBase: 3_000,
+      }),
+      catalogo: catalogo({
+        regras: [
+          regra({
+            id: "p",
+            nivel: "padrao",
+            precoSemanaCentavos: SEMANA,
+            precoFimDeSemanaCentavos: FDS,
+            valorPessoaExtraCentavos: 9_999,
+            valorCriancaCentavos: 4_999,
+          }),
+        ],
+      }),
+    },
+    {
+      nome: "percentuais quebrados em todas as etapas ao mesmo tempo",
+      pedido: pedido({
+        noites: ["2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15"],
+        adultos: 7,
+        criancas: 1,
+        tipo: { id: TIPO, modoPreco: "ocupacao", ocupacaoBase: 4 },
+        cupom: { codigo: "X", tipo: "percentual", valor: 733 },
+        descontoManualPontosBase: 317,
+        sinalPontosBase: 3_333,
+      }),
+      catalogo: catalogo({
+        regras: [
+          regra({
+            id: "p",
+            nivel: "padrao",
+            precoSemanaCentavos: 79_997,
+            precoFimDeSemanaCentavos: 100_003,
+            valorPessoaExtraCentavos: 9_999,
+            valorCriancaCentavos: 4_999,
+          }),
+        ],
+        descontosEstadiaLonga: [{ noitesMinimas: 5, percentualPontosBase: 1_234 }],
+        extras: [
+          { id: "t", nome: "Taxa", valorCentavos: 7_777, cobranca: "pessoa_noite", obrigatorio: true },
+        ],
+      }),
+    },
+  ];
+
+  it.each(CASOS)("dá o mesmo que orçar com o desconto: $nome", ({ pedido: p, catalogo: c }) => {
+    const pb = p.descontoManualPontosBase!;
+    const sinalPb = p.sinalPontosBase!;
+
+    // Orçado SEM desconto — é o que estaria guardado numa reserva de preço
+    // cheio, que é o caso de toda pré-reserva nascida do site.
+    const semDesconto = orcar({ ...p, descontoManualPontosBase: 0 }, c);
+    const peloMotor = orcar(p, c);
+
+    expect(reaplicarDescontoManual(semDesconto, pb, sinalPb)).toEqual(peloMotor);
+  });
+
+  it.each(CASOS)("volta ao preço cheio quando o desconto zera: $nome", ({ pedido: p, catalogo: c }) => {
+    // O proprietário desfaz o desconto que deu. Tem de voltar exatamente ao
+    // número de antes, e não a um número parecido: desconto em cima de
+    // desconto é o defeito clássico de quem guarda o total já descontado.
+    const sinalPb = p.sinalPontosBase!;
+    const semDesconto = orcar({ ...p, descontoManualPontosBase: 0 }, c);
+    const comDesconto = orcar(p, c);
+
+    expect(reaplicarDescontoManual(comDesconto, 0, sinalPb)).toEqual(semDesconto);
+  });
+
+  it("sem percentual de sinal, o saldo é o total inteiro", () => {
+    // A casa que não cobra sinal: `sinalPontosBase` zero não pode virar
+    // divisão por nada nem sinal igual ao total.
+    const o = orcar(pedido(), catalogo());
+    const ajustado = reaplicarDescontoManual(o, 1_000, 0);
+
+    expect(ajustado.sinalCentavos).toBe(0);
+    expect(ajustado.saldoCentavos).toBe(ajustado.totalCentavos);
+  });
+
+  it("não mexe nas noites nem nos extras", () => {
+    // Desconto é dinheiro, não data: o detalhe noite a noite é a prova de onde
+    // saiu cada real, e reescrevê-lo aqui apagaria essa prova.
+    const o = orcar(pedido(), catalogo({
+      extras: [{ id: "t", nome: "Taxa", valorCentavos: 5_000, cobranca: "estadia", obrigatorio: true }],
+    }));
+    const ajustado = reaplicarDescontoManual(o, 2_000, 3_000);
+
+    expect(ajustado.noites).toEqual(o.noites);
+    expect(ajustado.extras).toEqual(o.extras);
+    expect(ajustado.extrasCentavos).toBe(o.extrasCentavos);
+    expect(ajustado.subtotalNoitesCentavos).toBe(o.subtotalNoitesCentavos);
   });
 });

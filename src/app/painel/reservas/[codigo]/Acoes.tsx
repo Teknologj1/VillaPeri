@@ -8,6 +8,7 @@ import { ACAO_PARA, type StatusReserva } from "@/modules/reservas/cliente";
 import {
   type EstadoDaAcao,
   acaoDaFnrh,
+  ajustarValores,
   lancarPagamento,
   apagarReservaDeEngano,
   mudarStatusDaReserva,
@@ -611,5 +612,92 @@ export function ApagarReserva({
         </button>
       </form>
     </details>
+  );
+}
+
+/**
+ * O desconto, depois que a reserva já nasceu.
+ *
+ * Fica visível só enquanto o ajuste é possível — pré-reserva ou aguardando
+ * aprovação, e nada pago. Quem monta decide isso e, quando não dá, escreve a
+ * razão em vez de mostrar um campo que recusa.
+ */
+export function AjustarValores({
+  codigo,
+  descontoPontosBase,
+}: {
+  codigo: string;
+  /** O desconto que já está na reserva. 1000 = 10%. */
+  descontoPontosBase: number;
+}) {
+  const [estado, agir, pendente] = useActionState<EstadoDaAcao, FormData>(
+    ajustarValores,
+    null,
+  );
+
+  return (
+    <form action={agir} className="mt-4">
+      <input type="hidden" name="codigo" value={codigo} />
+
+      {estado?.erro && (
+        <p
+          role="alert"
+          className="mb-4 rounded-lg border border-vinho/30 bg-vinho/5 px-4 py-3 text-sm text-vinho"
+        >
+          {estado.erro}
+        </p>
+      )}
+      {estado?.aviso && (
+        <p
+          role="status"
+          className="mb-4 rounded-lg border border-mata/30 bg-mata/5 px-4 py-3 text-sm break-words text-mata"
+        >
+          {estado.aviso}
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="min-w-32 grow sm:grow-0">
+          <label htmlFor="descontoPercentual" className="block text-sm font-medium">
+            Desconto (%)
+          </label>
+          <input
+            id="descontoPercentual"
+            name="descontoPercentual"
+            type="number"
+            min={0}
+            max={100}
+            step={0.5}
+            inputMode="decimal"
+            defaultValue={descontoPontosBase / 100}
+            className={CAMPO}
+          />
+        </div>
+
+        <button
+          type="submit"
+          disabled={pendente}
+          className={`${BOTAO} bg-vinho text-creme hover:bg-vinho-escuro`}
+        >
+          {pendente ? "Ajustando…" : "Ajustar o valor"}
+        </button>
+      </div>
+
+      {/*
+        O texto diz as DUAS coisas que podem acontecer, e não só a comum.
+
+        Prometer "o hóspede recebe o Pix novo na hora" seria mentir para quem
+        tem limite de desconto: nesse caso a reserva vai esperar aprovação e
+        nada sai, de propósito — pedir o Pix de um preço que o Gerente ainda
+        pode recusar é pior do que não pedir nada.
+      */}
+      <p className="mt-3 max-w-prose text-sm text-tinta-suave">
+        O desconto incide sobre as diárias, antes dos extras e das taxas. Se
+        couber no seu limite, o hóspede recebe na hora o valor corrigido com o
+        Pix novo — o antigo continua na mão dele com o valor velho. Acima do
+        limite, a reserva fica aguardando aprovação e o hóspede não é avisado
+        até lá.
+      </p>
+    </form>
   );
 }

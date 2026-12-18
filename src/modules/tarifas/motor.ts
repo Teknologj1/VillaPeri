@@ -407,3 +407,64 @@ export function orcar(pedido: PedidoDePreco, catalogo: Catalogo): Orcamento {
     saldoCentavos: arredondarCentavos(totalCentavos) - sinalCentavos,
   };
 }
+
+/**
+ * Troca o desconto manual de um orçamento já fechado, sem reprecificar nada.
+ *
+ * Existe porque o proprietário precisa dar desconto DEPOIS que a reserva
+ * nasceu — e desde que a pré-reserva passou a nascer sozinha do site, esse é
+ * o caso comum, não a exceção.
+ *
+ * Por que não chamar `orcar` de novo: o orçamento guardado na reserva é *"a
+ * cópia do preço do dia em que a reserva foi fechada"*, e recalcular traria a
+ * tabela de tarifas de HOJE. Dar 10% de desconto passaria a mexer também no
+ * preço da diária se a tabela tiver mudado no meio — e quem pediu desconto não
+ * pediu reprecificação. É a mesma razão pela qual `remarcar` só recalcula
+ * quando as DATAS mudam.
+ *
+ * Refaz os passos 4, 5 e 6 — desconto manual, extras, total, sinal e saldo —
+ * a partir dos números dos passos 1 a 3, que não dependem do desconto. O
+ * cupom fica como está: ele entra ANTES do desconto manual na ordem da
+ * especificação, então mexer no manual não o altera.
+ *
+ * A aritmética está repetida aqui e em `orcar`, e isso é risco real: se um dia
+ * alguém mudar a ordem dos passos lá, aqui continuaria na ordem antiga, sem
+ * erro nenhum para alguém encontrar. É por isso que o teste compara as duas
+ * funções em vez de conferir números escritos à mão.
+ */
+export function reaplicarDescontoManual(
+  orcamento: Orcamento,
+  descontoManualPontosBase: number,
+  sinalPontosBase: number,
+): Orcamento {
+  const aposEstadiaLonga =
+    orcamento.subtotalNoitesCentavos +
+    orcamento.adicionalOcupacaoCentavos -
+    orcamento.descontoEstadiaLongaCentavos;
+
+  // 4. Desconto manual, sobre o que sobrou depois do cupom.
+  const descontoManualCentavos = descontoManualPontosBase
+    ? aplicarPercentual(
+        aposEstadiaLonga - orcamento.descontoCupomCentavos,
+        descontoManualPontosBase / 100,
+      )
+    : 0;
+
+  const aposDescontos =
+    aposEstadiaLonga - orcamento.descontoCupomCentavos - descontoManualCentavos;
+
+  // 5 e 6. Extras entram DEPOIS do desconto — por isso um desconto de 10% não
+  // é 10% do total — e o sinal é percentual do total já com eles.
+  const totalCentavos = arredondarCentavos(aposDescontos + orcamento.extrasCentavos);
+  const sinalCentavos = sinalPontosBase
+    ? aplicarPercentual(totalCentavos, sinalPontosBase / 100)
+    : 0;
+
+  return {
+    ...orcamento,
+    descontoManualCentavos,
+    totalCentavos,
+    sinalCentavos,
+    saldoCentavos: totalCentavos - sinalCentavos,
+  };
+}
