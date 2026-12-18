@@ -46,7 +46,41 @@ import { config } from "dotenv";
 
 config({ path: [".env.local", ".env"], quiet: true });
 
-const { escolherExecutor } = await import("./_executor-sql");
+const { escolherExecutor, executorTcp } = await import("./_executor-sql");
+
+/**
+ * O transporte, por ordem de quem administra para quem só lê.
+ *
+ * `escolherExecutor` serve o bootstrap, que cria papéis e precisa de
+ * superusuário. Esta conferência não: ela faz UMA leitura em
+ * `drizzle.__drizzle_migrations`. Exigir superusuário aqui foi o que manteve
+ * o portão desligado — ninguém ia guardar essa credencial no ambiente de
+ * build, e um portão que não roda não é portão.
+ *
+ * Por isso a queda para `DATABASE_URL`, que todo lugar que roda a aplicação
+ * já tem: a migração 0029 deu a `villaperi_app` leitura nessa tabela, e só
+ * nela.
+ */
+async function transporte() {
+  if (process.env.SUPABASE_PROJECT_REF || process.env.DATABASE_URL_SUPERUSER) {
+    return escolherExecutor();
+  }
+
+  const url = process.env.DATABASE_URL_MIGRATOR ?? process.env.DATABASE_URL;
+  if (url) return executorTcp(url);
+
+  throw new Error(
+    "Nenhuma credencial para perguntar ao banco o que já foi aplicado.\n\n" +
+      "  No build da Vercel: a variável DATABASE_URL precisa estar\n" +
+      "  disponível para o ambiente de Production em Settings >\n" +
+      "  Environment Variables.\n\n" +
+      "  Na sua máquina: .env.local, ou SUPABASE_PROJECT_REF para ir pela\n" +
+      "  API do Supabase.\n\n" +
+      "  Este erro derruba o build de propósito. Publicar sem conferir foi\n" +
+      "  como a Fase 2A caiu por quatro dias, e como o prazo do sinal\n" +
+      "  derrubou o painel em 18/12.",
+  );
+}
 
 const PASTA = join(import.meta.dirname, "..", "src", "db", "migrations");
 
@@ -62,7 +96,7 @@ function depoisDoDeploy(tag: string): boolean {
   return /^\s*--\s*depois-do-deploy\b/m.test(sql.split("\n", 3).join("\n"));
 }
 
-const ex = await escolherExecutor();
+const ex = await transporte();
 console.log(`Conferindo contra ${ex.descricao}\n`);
 
 // A MESMA regra do migrador: o que tem `when` maior que a marca mais recente

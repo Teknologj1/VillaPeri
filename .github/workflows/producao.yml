@@ -73,11 +73,12 @@ jobs:
           DATABASE_URL_SUPERUSER: ${{ secrets.DATABASE_URL_SUPERUSER }}
         run: |
           if [ -z "$DATABASE_URL_SUPERUSER" ]; then
-            m="O segredo DATABASE_URL_SUPERUSER nao esta configurado, entao ninguem"
-            m="$m esta conferindo se o banco de producao tem as migracoes que este"
-            m="$m codigo exige. Foi assim que a Fase 2A derrubou producao por quatro"
-            m="$m dias. Para ligar: Settings > Secrets and variables > Actions >"
-            m="$m New repository secret."
+            m="O segredo DATABASE_URL_SUPERUSER nao esta configurado, entao este"
+            m="$m portao nao conferiu nada. Desde 18/12 quem barra de verdade e o"
+            m="$m build da Vercel (vercel-build roda conferir-migracoes antes do"
+            m="$m next build, e build reprovado nao vira deploy); este aqui e a"
+            m="$m segunda linha, para o PR dizer antes do merge. Para ligar:"
+            m="$m Settings > Secrets and variables > Actions > New repository secret."
             echo "::warning title=Portao desligado::$m"
             exit 0
           fi
