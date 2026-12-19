@@ -371,10 +371,22 @@ ferramentas, a chave de API e a especificação OpenAPI viva em
 
 ---
 
-## Resumo do que precisamos de vocês
+## Resumo do que precisávamos de vocês — tudo fechado
 
-- [ ] A **URL** do endpoint que recebe as mensagens
-- [ ] Confirmação de que validam a **assinatura** e o **`t`**
-- [ ] Confirmação de que guardam o **`id`** e descartam repetição
-- [ ] A resposta sobre a **janela de 24 horas** (seção 6) — a única que trava
-- [ ] Um canal seguro para combinarmos o **segredo**
+Esta lista era de pedidos em aberto. Todos foram respondidos em 23/11 e o
+canal está funcionando desde então.
+
+| O que pedimos | Situação |
+|---|---|
+| A **URL** do endpoint | `https://api.disparaia.net/webhook/villaperi/whatsVilla` |
+| Validação da **assinatura** e do **`t`** | Confirmada, igual dos dois lados |
+| **`id`** guardado e repetição descartada | Confirmado, 7 dias |
+| A **janela de 24 horas** (seção 6) | Não se aplica — resolvida |
+| Canal para o **segredo** | Combinado |
+
+**Medido em 19/12:** 21 mensagens entregues, a última em 17/12 23:43, e uma
+única falha, de 26/11. O envio não tem pendência.
+
+O que mudou depois desta lista está na seção 1.1: o corpo ganhou
+`para_quem`, para distinguir a mensagem que vai ao hóspede da que vai ao
+proprietário.

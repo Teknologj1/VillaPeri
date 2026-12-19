@@ -55,16 +55,29 @@ chamadas**. A tabela `conversa` está **vazia** — o cabeçalho
 `X-Conversa-Externa` que eles disseram já enviar nunca chegou, e as consultas
 não carregam telefone, então não há como costurar conversa nenhuma.
 
-**Próximo passo:** os quatro documentos já podem ser enviados — eles dependiam
-da publicação, que aconteceu.
+**Conferido de novo em 19/12, e meio andou.** Eles publicaram: o cabeçalho
+`X-Conversa-Externa` começou a chegar em 16/12 e a tabela `conversa` saiu de
+zero — duas conversas, com as chamadas agrupadas certo. Essa metade está
+fechada.
 
+A outra metade não andou. `buscar_disponibilidade` continua com as mesmas 3
+chamadas de 29/11, e em 18/12 10:52 o mesmo bootstrap de três ferramentas
+saiu no mesmo segundo, sem nenhuma consulta de data depois. Sete ferramentas
+seguem com zero chamadas. Nenhuma recusa nossa em toda a tabela: não é falha
+deste lado.
+
+**Próximo passo:** encaminhar o pacote, que agora tem uma carta de rosto com
+essa conferência.
+
+- `docs/disparaia-19-12.md` — a conferência prometida, e o que mudou aqui
 - `docs/riia-diagnostico-disponibilidade.md`
 - `docs/riia-ajustes-pendentes.md`
 - `docs/riia-contratos-pos-venda.md`
-- `docs/resposta-a-disparaia.md`
+- `docs/integracao-riia.md` e `docs/envios-para-a-riia.md` como referência
 
 Depois do deploy deles, repetir as consultas acima. O sinal de que funcionou é
-`buscar_disponibilidade` com data recente e `conversa` deixando de ser zero.
+`buscar_disponibilidade` com data diferente de 08–11/03/2027 e as ferramentas
+de fechamento saindo de zero.
 
 ### 2. Sete perguntas que a Peri ainda não sabe responder
 

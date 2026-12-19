@@ -1,8 +1,7 @@
 # Resposta à DisparaAI — 08/12/2026
 
-Para encaminhar **depois da nossa publicação**. O cabeçalho está implementado e
-testado, mas ainda não publicado: produção roda a versão anterior. Mandar antes
-faria eles desenvolverem contra algo que a API ainda ignora em silêncio.
+Enviado. O cabeçalho foi publicado em 08/12 e começou a chegar em 16/12 — a
+conferência prometida no fim deste documento está em `disparaia-19-12.md`.
 
 ---
 
@@ -14,9 +13,7 @@ Oi! Obrigado pela resposta, e por terem ido ao detalhe nos três pontos.
 X-Conversa-Externa
 ```
 
-Está implementado e testado do nosso lado, e **publicamos antes de vocês
-subirem** — avisamos no dia. Até então a API ignora o cabeçalho sem reclamar,
-então não vale testar contra produção ainda.
+Está implementado, testado e **publicado**. A API já o lê em qualquer rota.
 
 O formato completo:
 

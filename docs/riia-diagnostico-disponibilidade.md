@@ -121,9 +121,11 @@ select criado_em, resultado->'casa'->'camas' camas, resultado->'casa'->'capacida
 from acao_riia where ferramenta = 'obter_acomodacoes' order by criado_em desc;
 ```
 
-## Uma observação de lado
+## Uma observação de lado — resolvida em 16/12
 
-A tabela `conversa` está **vazia**. O parceiro não abre conversa pela nossa API,
-então as chamadas chegam sem `conversa_id` e não há como, daqui, ligar uma
-chamada ao atendimento em que ela aconteceu — a correlação acima foi feita pelo
-horário. Não é urgente, mas no dia em que houver volume isso vai atrapalhar.
+Quando este documento foi escrito, a tabela `conversa` estava **vazia**: as
+chamadas chegavam sem `conversa_id` e a correlação acima teve de ser feita
+pelo horário. O cabeçalho `X-Conversa-Externa` foi publicado em 08/12 e
+começou a chegar em 16/12; hoje as chamadas de um mesmo atendimento vêm
+agrupadas. Os números deste documento continuam valendo — a conferência de
+19/12, em `disparaia-19-12.md`, mostra que o padrão não mudou.
