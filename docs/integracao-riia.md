@@ -1,7 +1,7 @@
 # Integração da RIIA (DisparaAI) com a Villa Peri
 
 Este documento é o que se entrega a quem vai configurar a secretária de IA no
-WhatsApp. Ele descreve as dez ferramentas que a RIIA chama, como autenticar e
+WhatsApp. Ele descreve as onze ferramentas que a RIIA chama, como autenticar e
 o que o sistema espera de volta.
 
 A regra que organiza tudo, e que vale para cada linha abaixo:

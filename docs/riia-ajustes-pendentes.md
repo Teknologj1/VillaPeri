@@ -1,11 +1,14 @@
 # O que falta ligar na DisparaAI — 08/12/2026
 
 Levantado do registro de chamadas de produção (`acao_riia`), não de leitura de
-conversa. Para encaminhar junto com `resposta-a-disparaia.md`.
+conversa. Segue junto com `disparaia-19-12.md`, que traz a conferência mais
+recente.
 
-**Antes de mandar:** a nossa publicação precisa sair primeiro. Produção ainda
-roda a versão anterior, sem o campo `aviso` e sem a rota `obter_cobranca`.
-Confirme com a gente que já publicamos.
+**Publicado.** A ressalva que havia aqui — esperar a nossa publicação — não
+vale mais: o campo `aviso` e a rota `obter_cobranca` estão no ar desde 08/12.
+Os números da tabela abaixo são de 08/12; a contagem de 19/12 está na carta,
+e o quadro não mudou: `buscar_disponibilidade` segue em 29/11 e as sete de
+fechamento seguem em zero.
 
 ---
 
@@ -24,7 +27,7 @@ chamadas alguma vez. Sete nunca.**
 | `transferir_para_humano` | 1 | **0** | — | ❌ nunca |
 | `criar_pre_reserva` | 2 | **0** | — | ❌ nunca |
 | `consultar_reserva` | 2 | **0** | — | ❌ nunca |
-| `obter_cobranca` | 2 | **0** | — | ❌ nunca (e ainda não publicada do nosso lado) |
+| `obter_cobranca` | 2 | **0** | — | ❌ nunca (publicada em 08/12) |
 | `enviar_link_fnrh` | 2 | **0** | — | ❌ nunca |
 | `solicitar_cancelamento` | 2 | **0** | — | ❌ nunca |
 
@@ -41,7 +44,8 @@ com status 200. É teste de integração, não atendimento.
 Como vocês já identificaram, faltava o gatilho. Dois detalhes que valem fixar:
 
 - **Formato.** `entrada` e `saida` em `AAAA-MM-DD`. Outro formato devolve
-  `422` com `codigo: "entrada_invalida"` e o campo que falhou em `dados`.
+  `422` com `erro.codigo: "entrada_invalida"` e, em `erro.dados.problemas`,
+  uma lista de `{ campo, mensagem }` com o parâmetro que reprovou.
 - **Virada de ano.** "31/12 a 02/01" é `2026-12-31` → `2027-01-02`. Mandar
   `2026-01-02` é período negativo e também cai em `422`.
 
@@ -86,7 +90,7 @@ identificação, para a casa reconhecer no extrato.
 - O Pix é estático: **ninguém confirma pagamento sozinho**. Quem vê o dinheiro
   cair é a casa. A resposta traz um `aviso` dizendo isso.
 
-⚠️ Esta rota ainda não está publicada do nosso lado. Avisamos quando estiver.
+✅ Publicada em 08/12. Pode ligar.
 
 ## 5 · `enviar_link_fnrh` — a ficha de cadastro
 
