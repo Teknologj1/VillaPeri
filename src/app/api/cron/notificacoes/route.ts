@@ -11,6 +11,7 @@ import {
   avisarPreReservasAVencer,
   avisarSaldosAVencer,
   lembrarChegadas,
+  lembrarSaidas,
 } from "@/modules/reservas";
 
 /**
@@ -60,10 +61,10 @@ export async function GET(request: NextRequest) {
   const porConta = [];
   for (const conta of contas) {
     /*
-      As cinco varreduras numa transação só, por anfitrião.
+      As seis varreduras numa transação só, por anfitrião.
 
       Juntas e não uma a uma porque todas leem a mesma reserva pelos mesmos
-      índices: abrir cinco transações multiplicaria o custo de contexto do
+      índices: abrir seis transações multiplicaria o custo de contexto do
       RLS sem comprar isolamento nenhum — nenhuma depende do resultado da
       outra, e se a passada falhar no meio, o dia seguinte refaz tudo.
     */
@@ -72,6 +73,7 @@ export async function GET(request: NextRequest) {
       preReservas: await avisarPreReservasAVencer(tx, conta.id, agora),
       chegadas: await lembrarChegadas(tx, conta.id, hoje),
       chegadasDeHoje: await avisarChegadasDeHoje(tx, conta.id, hoje),
+      saidas: await lembrarSaidas(tx, conta.id, hoje),
       agradecimentos: await agradecerEstadias(tx, conta.id, hoje),
     }));
 
@@ -82,6 +84,7 @@ export async function GET(request: NextRequest) {
       preReservasAvisadas: varreduras.preReservas.avisados.length,
       chegadasLembradas: varreduras.chegadas.avisados.length,
       chegadasDeHoje: varreduras.chegadasDeHoje.avisadas.length,
+      saidasLembradas: varreduras.saidas.avisados.length,
       agradecimentos: varreduras.agradecimentos.avisados.length,
 
       /*

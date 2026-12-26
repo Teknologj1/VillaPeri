@@ -606,6 +606,61 @@ Reserva ${d.codigo}`,
   };
 }
 
+export type DadosDaSaida = {
+  codigo: string;
+  nome: string;
+  saida: Noite;
+  checkout: string;
+  saldoCentavos: number;
+  nomeDaCasa: string;
+};
+
+/**
+ * Para o hóspede: hoje é o seu check-out, até tal hora.
+ *
+ * O horário já foi dito na véspera da chegada, junto com o endereço — e é
+ * exatamente por isso que esta existe. Aquela mensagem chegou dias antes,
+ * misturada a tudo o que se lê antes de viajar, e ninguém rola a conversa
+ * para trás na manhã da saída. A informação não é nova; o momento é.
+ *
+ * Sai na MANHÃ da saída, e não na véspera. Avisar com trinta horas é informar
+ * cedo demais para ser usado e tarde demais para ser esquecido: a pessoa lê,
+ * guarda, e na hora de arrumar a mala continua sem saber. Às seis da manhã do
+ * próprio dia o aviso cai junto com o café.
+ *
+ * Não oferece saída mais tarde. Oferecer por mensagem automática criaria
+ * expectativa que a casa nem sempre pode cumprir — a unidade pode ter entrada
+ * no mesmo dia, e negar depois de ter oferecido é pior do que não oferecer.
+ * Quem precisa de mais tempo pergunta, e aí a casa decide olhando a agenda.
+ *
+ * O saldo, quando existe, vai sem Pix e sem cobrança. É a última hora em que
+ * dá para acertar presencialmente, e lembrar disso é favor; mandar código de
+ * pagamento para quem está de mala na mão é constrangimento.
+ */
+export function lembreteDeSaidaParaHospede(d: DadosDaSaida) {
+  const saldo =
+    d.saldoCentavos > 0
+      ? `\nAinda consta um saldo de ${formatarReais(d.saldoCentavos)}. Se já pagou, pode ignorar — e se não, dá para acertar antes de sair.\n`
+      : "";
+
+  return {
+    assunto: `Hoje é o seu check-out, até as ${d.checkout} · ${d.nomeDaCasa}`,
+    corpo: `Olá, ${d.nome}!
+
+Hoje, ${porExtenso(d.saida)}, é o seu último dia na ${d.nomeDaCasa}.
+
+O check-out é até as ${d.checkout}.
+${saldo}
+Qualquer coisa de última hora, é só chamar por aqui.
+
+Foi muito bom receber você.
+
+Código da reserva: ${d.codigo}
+
+${d.nomeDaCasa}`,
+  };
+}
+
 export type DadosDoAgradecimento = {
   codigo: string;
   nome: string;

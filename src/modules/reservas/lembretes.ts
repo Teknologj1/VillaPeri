@@ -14,6 +14,7 @@ import {
   enfileirar,
   jaNotificado,
   lembreteDeChegadaParaHospede,
+  lembreteDeSaidaParaHospede,
   preReservaAVencerParaHospede,
   saldoAVencerParaHospede,
 } from "@/modules/notificacoes";
@@ -686,6 +687,94 @@ export async function avisarChegadasDeHoje(
   }
 
   return { avisadas };
+}
+
+/**
+ * Lembra o hóspede do horário de check-out, na manhã da saída.
+ *
+ * Aceita `confirmada` e `hospedado`, e não só uma das duas, porque marcar a
+ * entrada no painel é opcional: a casa que recebe o hóspede sem abrir o
+ * sistema deixa a reserva em `confirmada` até o fim, e filtrar por
+ * `hospedado` faria o aviso sair só para as reservas de quem lembrou de
+ * clicar. O hóspede não pode depender disso.
+ *
+ * Sem janela de recuperação, pela mesma razão de `avisarChegadasDeHoje`: um
+ * "hoje é o seu check-out" entregue no dia seguinte chega a quem já foi
+ * embora, e é pior que silêncio. Se a varredura não rodou, este aviso não
+ * sai.
+ *
+ * Tem `semContato` porque aqui há a quem reportar: a mensagem é para o
+ * hóspede, e quando ele não tem e-mail nem telefone a casa precisa saber que
+ * ninguém o avisou.
+ */
+export async function lembrarSaidas(
+  tx: Tx,
+  anfitriaoId: string,
+  hoje: Noite,
+): Promise<ResultadoDaVarredura> {
+  const propriedade = await buscarPropriedade(tx);
+  const resultado: ResultadoDaVarredura = { avisados: [], semContato: [] };
+
+  const saidas = await tx
+    .select({
+      id: reserva.id,
+      codigo: reserva.codigo,
+      saida: reserva.saida,
+      totalCentavos: reserva.totalCentavos,
+      hospedeNome: hospede.nome,
+      hospedeEmail: hospede.email,
+      hospedeTelefone: hospede.telefone,
+      pagoCentavos: sql<number>`(
+        select coalesce(sum(p.valor_centavos), 0)::int
+        from ${pagamento} p
+        where p.reserva_id = ${reserva.id}
+      )`,
+    })
+    .from(reserva)
+    .innerJoin(hospede, eq(hospede.id, reserva.hospedeId))
+    .where(
+      and(
+        eq(reserva.anfitriaoId, anfitriaoId),
+        inArray(reserva.status, ["confirmada", "hospedado"]),
+        eq(reserva.saida, hoje),
+      ),
+    );
+
+  for (const r of saidas) {
+    if (await jaNotificado(tx, "reserva", r.id, "saida.lembrete")) continue;
+
+    if (!r.hospedeEmail && !r.hospedeTelefone) {
+      resultado.semContato.push(r.codigo);
+      continue;
+    }
+
+    const texto = lembreteDeSaidaParaHospede({
+      codigo: r.codigo,
+      nome: r.hospedeNome,
+      saida: r.saida,
+      checkout: propriedade.checkoutPadrao.slice(0, 5),
+      saldoCentavos: Math.max(0, r.totalCentavos - r.pagoCentavos),
+      nomeDaCasa: propriedade.nome,
+    });
+
+    await enfileirar(
+      tx,
+      paraOHospede(
+        anfitriaoId,
+        "saida.lembrete",
+        r.id,
+        {
+          nome: r.hospedeNome,
+          email: r.hospedeEmail,
+          telefone: r.hospedeTelefone,
+        },
+        texto,
+      ),
+    );
+    resultado.avisados.push(r.codigo);
+  }
+
+  return resultado;
 }
 
 /**

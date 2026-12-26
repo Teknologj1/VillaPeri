@@ -27,6 +27,7 @@ export {
   avisarChegadasDeHoje,
   avisarPreReservasAVencer,
   lembrarChegadas,
+  lembrarSaidas,
   enviarCobrancaAoHospede,
 } from "./lembretes";
 

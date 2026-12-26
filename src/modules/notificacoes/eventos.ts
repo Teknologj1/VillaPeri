@@ -26,6 +26,7 @@ export const EVENTOS = {
   "pre_reserva.a_vencer": "A pré-reserva está a poucas horas de cair",
   "chegada.lembrete": "Véspera da chegada: horário, endereço e saldo",
   "checkin.hoje": "Quem chega hoje",
+  "saida.lembrete": "Manhã da saída: horário do check-out e saldo",
   "checkout.concluido": "Um dia depois da saída: agradecimento e avaliação",
   "reserva.cancelada": "A reserva foi cancelada, com o que se devolve",
 } as const;
