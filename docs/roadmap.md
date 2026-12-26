@@ -121,21 +121,28 @@ na fase 2, pelo mesmo endpoint e **sem mudar o contrato** — só muda o campo
 | `pre_reserva.a_vencer` | poucas horas antes de o prazo acabar | hóspede |
 | `chegada.lembrete` | véspera da chegada: horário, endereço, saldo | hóspede |
 | `checkin.hoje` | quem chega hoje | **anfitrião** |
+| `saida.lembrete` | manhã da saída: horário do check-out e saldo | hóspede |
 | `checkout.concluido` | um dia depois da saída: obrigado e avaliação | hóspede |
 | `reserva.cancelada` | na hora do cancelamento, com o que se devolve | hóspede e anfitrião |
 
-**Feito.** Quatro nascem na varredura diária; `reserva.cancelada` sai no
+**Feito.** Cinco nascem na varredura diária; `reserva.cancelada` sai no
 instante em que a recepção cancela, como a confirmação já saía.
 
-Três decisões que o código registra:
+Quatro decisões que o código registra:
 
 - **`checkin.hoje` vai para a casa, não para o hóspede.** Ele já recebeu o
   lembrete na véspera, e uma segunda mensagem sobre a mesma chegada poucas
   horas depois lê como sistema mal ajustado.
 - **As janelas são intervalos, não dias exatos.** Um dia sem varredura vira
   aviso atrasado em vez de aviso nenhum — e o lembrete de chegada sabe disso:
-  diz "hoje" quando sai no dia. A única sem recuperação é `checkin.hoje`:
-  "chega hoje" entregue amanhã não é atraso, é ruído.
+  diz "hoje" quando sai no dia. As duas sem recuperação são `checkin.hoje` e
+  `saida.lembrete`: "chega hoje" entregue amanhã não é atraso, é ruído, e
+  "hoje é o seu check-out" entregue amanhã chega a quem já foi embora.
+- **O lembrete de saída repete um horário que o hóspede já tinha.** Ele saiu
+  junto com o endereço, na véspera da chegada — e ninguém rola a conversa
+  para trás na manhã em que vai arrumar a mala. A informação não é nova; o
+  momento é. Sai de manhã, no dia, e não na véspera: avisar com trinta horas
+  é cedo demais para ser usado e tarde demais para ser esquecido.
 - **`no_show` não recebe confirmação de cancelamento.** Quem não apareceu não
   cancelou nada, e dar a ele notícia errada do próprio dinheiro é pior que o
   silêncio.

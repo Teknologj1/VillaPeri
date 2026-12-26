@@ -60,6 +60,7 @@ export {
   agradecimentoParaHospede,
   chegadaDeHojeParaAnfitriao,
   lembreteDeChegadaParaHospede,
+  lembreteDeSaidaParaHospede,
   preReservaAVencerParaHospede,
   reservaCanceladaParaAnfitriao,
   reservaCanceladaParaHospede,

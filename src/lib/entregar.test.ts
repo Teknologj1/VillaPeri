@@ -38,7 +38,7 @@ const ENFILEIRAM = [
   */
   "avisarSaldosAVencer",
   /*
-    As outras quatro varreduras diárias, pelo mesmo motivo: nascem dentro da
+    As outras cinco varreduras diárias, pelo mesmo motivo: nascem dentro da
     rota do cron, que drena na mesma passada. A rota está fora da varredura
     deste teste, de propósito.
 
@@ -49,6 +49,7 @@ const ENFILEIRAM = [
   "avisarPreReservasAVencer",
   "lembrarChegadas",
   "avisarChegadasDeHoje",
+  "lembrarSaidas",
   "agradecerEstadias",
   // Esta, sim, é chamada por uma ação do painel — e a ação drena logo depois.
   "enviarCobrancaAoHospede",
@@ -156,5 +157,49 @@ describe("quem enfileira, entrega", () => {
       }
     }
     expect(naoCobertas).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+/**
+ * As varreduras diárias existem só se alguém as chamar.
+ *
+ * Esta guarda nasceu de uma mutação que sobreviveu: tirei `lembrarSaidas` da
+ * rota do cron e os 786 testes seguiram verdes. É o pior defeito possível
+ * numa função deste tipo — ela continua correta, testada e inteira, e nunca
+ * roda. O hóspede não recebe nada, e nenhum teste reclama.
+ *
+ * O arquivo todo está fora da varredura de `entregarEmSeguida` ali em cima,
+ * de propósito: o cron drena na mesma passada. Esta conferência é o outro
+ * lado daquela decisão — quem não precisa de `entregarEmSeguida` porque é
+ * varredura tem, em troca, de aparecer na rota que varre.
+ */
+describe("o cron chama todas as varreduras", () => {
+  const CRON = join(process.cwd(), "src/app/api/cron/notificacoes/route.ts");
+
+  /**
+   * Chamada por uma AÇÃO do painel ("mandar o Pix de novo"), e não pelo
+   * relógio. Mora neste arquivo por morar perto do que reusa, não por ser
+   * varredura.
+   */
+  const NAO_E_VARREDURA = ["enviarCobrancaAoHospede"];
+
+  const fonte = readFileSync(
+    join(process.cwd(), "src/modules/reservas/lembretes.ts"),
+    "utf8",
+  );
+  const varreduras = [...fonte.matchAll(/^export async function (\w+)/gm)]
+    .map((m) => m[1]!)
+    .filter((nome) => !NAO_E_VARREDURA.includes(nome));
+
+  it("há varreduras, senão o teste não está olhando nada", () => {
+    expect(varreduras.length).toBeGreaterThan(0);
+  });
+
+  it.each(varreduras)("a rota do cron chama %s", (nome) => {
+    // A CHAMADA, não o import: um `import` sozinho passaria, e foi assim que
+    // o teste irmão lá em cima deixou um defeito escapar uma vez.
+    expect(readFileSync(CRON, "utf8")).toMatch(new RegExp(`\\b${nome}\\s*\\(`));
   });
 });

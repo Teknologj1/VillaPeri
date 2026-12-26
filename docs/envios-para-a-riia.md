@@ -268,6 +268,7 @@ inválido, hóspede bloqueou —, respondam `4xx` com um texto curto no corpo. E
 | `pre_reserva.a_vencer` | A pré-reserva está a poucas horas de cair | Hóspede |
 | `chegada.lembrete` | Véspera da chegada: horário, endereço e saldo | Hóspede |
 | `checkin.hoje` | Quem chega hoje | Anfitrião |
+| `saida.lembrete` | Manhã da saída: horário do check-out e saldo | Hóspede |
 | `checkout.concluido` | Um dia depois da saída: agradecimento e avaliação | Hóspede |
 | `reserva.cancelada` | A reserva foi cancelada, com o que se devolve | Hóspede e anfitrião |
 

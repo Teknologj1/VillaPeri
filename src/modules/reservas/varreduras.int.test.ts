@@ -17,6 +17,7 @@ import {
   avisarChegadasDeHoje,
   avisarPreReservasAVencer,
   lembrarChegadas,
+  lembrarSaidas,
 } from "./lembretes";
 import { hospede, pagamento, reserva } from "./schema";
 import { mudarStatus } from "./service";
@@ -127,7 +128,12 @@ let n = 0;
 async function umaReserva(opcoes: {
   entrada: string;
   saida?: string;
-  status?: "confirmada" | "pre_reserva" | "concluida" | "cancelada";
+  status?:
+    | "confirmada"
+    | "hospedado"
+    | "pre_reserva"
+    | "concluida"
+    | "cancelada";
   expiraEm?: Date | null;
   pagoCentavos?: number;
   semContato?: boolean;
@@ -424,6 +430,130 @@ describe("chegadas de hoje, para a casa", () => {
     await varrer();
     expect((await varrer()).avisadas).toEqual([]);
     expect(await avisosDe(r.id, "checkin.hoje")).toHaveLength(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+describe("lembrete de saída", () => {
+  const varrer = (hoje = HOJE) =>
+    withTenant(anfitriaoId, (tx) => lembrarSaidas(tx, anfitriaoId, hoje));
+
+  it("avisa quem sai hoje, com o horário do check-out", async () => {
+    const r = await umaReserva({ entrada: somarDias(HOJE, -3), saida: HOJE });
+    const saida = await varrer();
+    expect(saida.avisados).toEqual([r.codigo]);
+
+    const [aviso] = await avisosDe(r.id, "saida.lembrete");
+    expect(aviso!.corpo).toContain("Hoje");
+    // O horário vem do cadastro da casa, e é a razão inteira da mensagem:
+    // sem ele sobra um "hoje você sai" que o hóspede já sabia.
+    expect(aviso!.corpo).toContain("12:00");
+  });
+
+  it("vai para o hóspede, nunca para a casa", async () => {
+    const r = await umaReserva({ entrada: somarDias(HOJE, -3), saida: HOJE });
+    await varrer();
+    const avisos = await avisosDe(r.id, "saida.lembrete");
+    expect(avisos.map((a) => a.paraQuem)).toEqual(["hospede", "hospede"]);
+    expect(avisos.map((a) => a.canal).sort()).toEqual(["email", "whatsapp"]);
+  });
+
+  it("avisa também quem a casa marcou como hospedado", async () => {
+    /*
+      Marcar a entrada no painel é opcional, e muita casa não marca. Filtrar
+      só por um dos dois status faria o aviso sair para umas reservas e não
+      para outras, pelo motivo mais arbitrário possível: alguém ter clicado.
+    */
+    const r = await umaReserva({
+      entrada: somarDias(HOJE, -3),
+      saida: HOJE,
+      status: "hospedado",
+    });
+    expect((await varrer()).avisados).toEqual([r.codigo]);
+  });
+
+  it("não avisa quem sai amanhã, nem quem saiu ontem", async () => {
+    const amanha = await umaReserva({
+      entrada: somarDias(HOJE, -2),
+      saida: somarDias(HOJE, 1),
+    });
+    const ontem = await umaReserva({
+      entrada: somarDias(HOJE, -4),
+      saida: somarDias(HOJE, -1),
+    });
+    expect((await varrer()).avisados).toEqual([]);
+    expect(await avisosDe(amanha.id, "saida.lembrete")).toHaveLength(0);
+    // Sem janela de recuperação: "hoje é o seu check-out" entregue no dia
+    // seguinte chega a quem já foi embora.
+    expect(await avisosDe(ontem.id, "saida.lembrete")).toHaveLength(0);
+  });
+
+  it("não avisa pré-reserva nem reserva cancelada", async () => {
+    const pre = await umaReserva({
+      entrada: somarDias(HOJE, -3),
+      saida: HOJE,
+      status: "pre_reserva",
+      expiraEm: emHoras(10),
+    });
+    const cancelada = await umaReserva({
+      entrada: somarDias(HOJE, -3),
+      saida: HOJE,
+      status: "cancelada",
+    });
+    expect((await varrer()).avisados).toEqual([]);
+    expect(await avisosDe(pre.id, "saida.lembrete")).toHaveLength(0);
+    expect(await avisosDe(cancelada.id, "saida.lembrete")).toHaveLength(0);
+  });
+
+  it("mostra o saldo quando há, e cala quando está pago", async () => {
+    const comSaldo = await umaReserva({
+      entrada: somarDias(HOJE, -3),
+      saida: HOJE,
+      pagoCentavos: 48_870,
+    });
+    const quitada = await umaReserva({
+      entrada: somarDias(HOJE, -3),
+      saida: HOJE,
+      pagoCentavos: 162_900,
+    });
+    await varrer();
+
+    const [a] = await avisosDe(comSaldo.id, "saida.lembrete");
+    expect(a!.corpo).toContain(`saldo de ${formatarReais(114_030)}`);
+    const [b] = await avisosDe(quitada.id, "saida.lembrete");
+    expect(b!.corpo).not.toContain("saldo");
+  });
+
+  it("não manda Pix: quem está de mala na mão não é para ser cobrado", async () => {
+    const r = await umaReserva({
+      entrada: somarDias(HOJE, -3),
+      saida: HOJE,
+      pagoCentavos: 48_870,
+    });
+    await varrer();
+    const [aviso] = await avisosDe(r.id, "saida.lembrete");
+    expect(aviso!.corpo).not.toContain("Pix");
+    expect(aviso!.corpo).not.toContain("copia e cola");
+  });
+
+  it("reporta quem não tem contato nenhum, em vez de calar", async () => {
+    const r = await umaReserva({
+      entrada: somarDias(HOJE, -3),
+      saida: HOJE,
+      semContato: true,
+    });
+    const saida = await varrer();
+    expect(saida.avisados).toEqual([]);
+    expect(saida.semContato).toEqual([r.codigo]);
+    expect(await avisosDe(r.id, "saida.lembrete")).toHaveLength(0);
+  });
+
+  it("não avisa duas vezes", async () => {
+    const r = await umaReserva({ entrada: somarDias(HOJE, -3), saida: HOJE });
+    await varrer();
+    expect((await varrer()).avisados).toEqual([]);
+    expect(await avisosDe(r.id, "saida.lembrete")).toHaveLength(2);
   });
 });
 
