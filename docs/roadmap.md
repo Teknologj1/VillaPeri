@@ -138,6 +138,12 @@ Quatro decisões que o código registra:
   diz "hoje" quando sai no dia. As duas sem recuperação são `checkin.hoje` e
   `saida.lembrete`: "chega hoje" entregue amanhã não é atraso, é ruído, e
   "hoje é o seu check-out" entregue amanhã chega a quem já foi embora.
+- **O status não diz onde o hóspede está; diz onde a casa clicou por
+  último.** O lembrete de saída aceita `confirmada`, `hospedado` e
+  `concluida` — os três de quem reservou de verdade. Em 26/12/2026 a R-4VPS,
+  que só sairia no dia 27, foi encerrada às 20h23 da véspera, arrumando o
+  painel; com dois status o aviso teria morrido calado na primeira saída de
+  verdade depois de ir ao ar. A data é o fato.
 - **O lembrete de saída repete um horário que o hóspede já tinha.** Ele saiu
   junto com o endereço, na véspera da chegada — e ninguém rola a conversa
   para trás na manhã em que vai arrumar a mala. A informação não é nova; o
