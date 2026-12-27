@@ -133,7 +133,8 @@ async function umaReserva(opcoes: {
     | "hospedado"
     | "pre_reserva"
     | "concluida"
-    | "cancelada";
+    | "cancelada"
+    | "no_show";
   expiraEm?: Date | null;
   pagoCentavos?: number;
   semContato?: boolean;
@@ -471,6 +472,33 @@ describe("lembrete de saída", () => {
       status: "hospedado",
     });
     expect((await varrer()).avisados).toEqual([r.codigo]);
+  });
+
+  it("avisa quem a casa já encerrou na véspera, que é o que ela faz", async () => {
+    /*
+      Caso real, e o que fez este teste existir: em 26/12/2026 a R-4VPS, que
+      sairia no dia 27, foi marcada como concluída às 20h23 da véspera —
+      alguém arrumando o painel antes de dormir. O hóspede continuava na
+      casa. Com o filtro de dois status o aviso teria sumido sem erro, sem
+      log e sem ninguém notar, logo na primeira saída depois de a varredura
+      ir ao ar.
+    */
+    const r = await umaReserva({
+      entrada: somarDias(HOJE, -3),
+      saida: HOJE,
+      status: "concluida",
+    });
+    expect((await varrer()).avisados).toEqual([r.codigo]);
+  });
+
+  it("não avisa quem não apareceu", async () => {
+    const r = await umaReserva({
+      entrada: somarDias(HOJE, -3),
+      saida: HOJE,
+      status: "no_show",
+    });
+    expect((await varrer()).avisados).toEqual([]);
+    expect(await avisosDe(r.id, "saida.lembrete")).toHaveLength(0);
   });
 
   it("não avisa quem sai amanhã, nem quem saiu ontem", async () => {

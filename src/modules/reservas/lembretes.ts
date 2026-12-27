@@ -692,11 +692,20 @@ export async function avisarChegadasDeHoje(
 /**
  * Lembra o hóspede do horário de check-out, na manhã da saída.
  *
- * Aceita `confirmada` e `hospedado`, e não só uma das duas, porque marcar a
- * entrada no painel é opcional: a casa que recebe o hóspede sem abrir o
- * sistema deixa a reserva em `confirmada` até o fim, e filtrar por
- * `hospedado` faria o aviso sair só para as reservas de quem lembrou de
- * clicar. O hóspede não pode depender disso.
+ * Aceita os TRÊS status de quem reservou de verdade — `confirmada`,
+ * `hospedado` e `concluida` — porque o status não diz onde o hóspede está:
+ * diz onde a casa clicou por último.
+ *
+ * Marcar a entrada é opcional, e a casa que recebe sem abrir o sistema deixa
+ * a reserva em `confirmada` até o fim. Marcar a saída é opcional também, e
+ * acontece ANTES da hora: em 26/12/2026 a reserva R-4VPS, que só sairia no
+ * dia 27, foi encerrada às 20h23 da véspera, arrumando o painel. Com dois
+ * status o aviso teria morrido ali, calado, na primeira saída de verdade
+ * depois de a varredura ir ao ar.
+ *
+ * Quem fica de fora é quem não tem ninguém na casa: `pre_reserva` e
+ * `aguardando_aprovacao`, que nunca viraram estadia, e `cancelada` e
+ * `no_show`, que deixaram de ser. A data é o fato; o status, só um carimbo.
  *
  * Sem janela de recuperação, pela mesma razão de `avisarChegadasDeHoje`: um
  * "hoje é o seu check-out" entregue no dia seguinte chega a quem já foi
@@ -735,7 +744,7 @@ export async function lembrarSaidas(
     .where(
       and(
         eq(reserva.anfitriaoId, anfitriaoId),
-        inArray(reserva.status, ["confirmada", "hospedado"]),
+        inArray(reserva.status, ["confirmada", "hospedado", "concluida"]),
         eq(reserva.saida, hoje),
       ),
     );
