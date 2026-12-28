@@ -391,3 +391,13 @@ canal está funcionando desde então.
 O que mudou depois desta lista está na seção 1.1: o corpo ganhou
 `para_quem`, para distinguir a mensagem que vai ao hóspede da que vai ao
 proprietário.
+
+---
+
+## Incidente de 28/12/2026: pré-reserva anunciada sem chamada
+
+A assistente disse a uma cliente que havia criado a pré-reserva
+`PERI-20261228-001`, com total, sinal e prazo — sem ter chamado
+`criar_pre_reserva` nenhuma vez, e sem ter consultado disponibilidade desde
+29/11. As datas estavam vendidas. O relato completo, com o log e o que
+pedimos, está em `docs/disparaia-incidente-28-12.md`.
