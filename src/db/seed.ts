@@ -633,12 +633,39 @@ async function semear() {
     {
       tema: "a_casa",
       titulo: "A casa é locada inteira",
+      /*
+        Diz NÃO alugamos quarto avulso, e não só "locada inteira".
+
+        Em 28/12/2026 uma cliente perguntou "não tem uma menor?" — queria um
+        quarto em vez da casa. A RIIA tinha este item na mão, acabara de lê-lo
+        inteiro, e respondeu com o de berço e cama extra. "Locada inteira"
+        responde a pergunta "divido com estranhos?"; não responde "tem opção
+        menor?", que é outra pergunta e a que o hóspede de fato faz.
+
+        Os termos de busca seguem a mesma lição: "menor", "parte da casa" e
+        "diária por quarto" são as palavras do hóspede, não as nossas.
+      */
       texto:
         `A ${CASA.nome} é locada INTEIRA e exclusiva para uma única reserva. ` +
-        `Não dividimos a casa entre grupos: são ${CASA.quartos} suítes, ` +
-        `${CASA.camas} camas e ${CASA.banheiros} banheiros para até ` +
-        `${CASA.capacidade} hóspedes do mesmo grupo.`,
-      termos: ["quarto", "suite", "dividir", "sozinho", "grupo", "casa inteira"],
+        "Não dividimos a casa entre grupos e NÃO alugamos quarto ou suíte " +
+        "avulsa: não há diária por quarto, nem opção menor. Quem reserva " +
+        `leva a casa toda — ${CASA.quartos} suítes, ${CASA.camas} camas e ` +
+        `${CASA.banheiros} banheiros, com quintal, piscina e cozinha só do ` +
+        `seu grupo, para até ${CASA.capacidade} hóspedes. Um casal sozinho ` +
+        "paga a casa inteira.",
+      termos: [
+        "quarto",
+        "suite",
+        "dividir",
+        "sozinho",
+        "grupo",
+        "casa inteira",
+        "menor",
+        "so um quarto",
+        "parte da casa",
+        "diaria por quarto",
+        "avulso",
+      ],
     },
     {
       tema: "politica" as const,

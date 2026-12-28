@@ -92,6 +92,15 @@ nas chamadas de 16/12 e 18/12 — conferido no corpo gravado. Do nosso lado
 está tudo indo. Se ainda sair "6 camas" em alguma conversa, é prompt, e aí
 mandem a conversa que a gente cruza pelo horário.
 
+> **Retificado em 28/12/2026.** O parágrafo acima estava errado, e a parte
+> errada é a frase "do nosso lado está tudo indo". Conferimos a ferramenta e
+> não conferimos o texto: o item "A casa é locada inteira" seguia dizendo
+> **6 camas** no nosso banco, e ia inteiro em toda chamada a
+> `consultar_base_local`. Mandávamos 7 por uma porta e 6 pela outra, e
+> atribuímos ao prompt do parceiro uma contradição que era nossa. Corrigido,
+> com uma conferência automática por cima — ver
+> `docs/disparaia-incidente-28-12.md`, seção 6.
+
 ---
 
 ## O que mudou aqui desde 08/12

@@ -25,7 +25,8 @@
     "riia:sondar": "tsx scripts/sondar-riia.ts",
     "chave:api": "tsx scripts/chave-via-api.ts",
     "prod:sondar": "tsx scripts/sondar-producao.mts",
-    "prod:migracoes": "tsx scripts/conferir-migracoes.mts"
+    "prod:migracoes": "tsx scripts/conferir-migracoes.mts",
+    "prod:base": "tsx scripts/conferir-base.mts"
   },
   "dependencies": {
     "@date-fns/tz": "^1.4.1",
